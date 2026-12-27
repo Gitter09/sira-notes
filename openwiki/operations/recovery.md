@@ -1,0 +1,47 @@
+---
+type: runbook
+title: Backup, restore and interchange
+description: Recover a library from an operational snapshot or move saved content using JSONL.
+status: active
+tags: [operations, backup, recovery, interchange]
+sources:
+  - repo://crates/cli/src/main.rs#L67-L89
+  - repo://crates/cli/src/main.rs#L167-L176
+  - repo://crates/kernel/src/backup.rs#L20-L187
+  - repo://crates/kernel/src/interchange.rs#L81-L148
+  - repo://crates/kernel/src/interchange.rs#L200-L224
+  - repo://crates/kernel/tests/recovery.rs#L95-L146
+  - repo://crates/kernel/tests/interchange.rs#L33-L88
+  - repo://docs/knowledge.md#L92-L101
+---
+
+# Backup, restore and interchange
+
+[Library index](../index.md) · [Kernel](../architecture/kernel.md) · [Knowledge API](../reference/knowledge.md)
+
+## Operational recovery
+
+Set `LIB` to the active library, `SNAPSHOT` to a new backup directory and `RECOVERED` to a different, nonexistent library directory. Destination parents must exist; do not run `init` before restoring.
+
+```sh
+knowledge --library "$LIB" backup "$SNAPSHOT"
+knowledge --library "$RECOVERED" restore "$SNAPSHOT"
+```
+
+Backup pins a SQLite read snapshot and copies verified assets, including those referenced only by historical revisions. Do not copy the live SQLite file. Restore rejects SQLite journal sidecars, checks integrity, foreign keys and capture manifests, verifies assets, and migrates older snapshots in staging. It clears saved outbox destination bindings and retry state. Restore into a separate directory and inspect it before switching clients. Before upgrading an active library, close other writers and verify a backup.
+
+## Offline interchange
+
+Use new directories for `JSONL`, `IMPORTED` and `MARKDOWN`.
+
+```sh
+knowledge --library "$LIB" export --dest "$JSONL" --format jsonl
+knowledge --library "$IMPORTED" import --source "$JSONL"
+knowledge --library "$LIB" export --dest "$MARKDOWN" --format markdown
+```
+
+JSONL is a portable export of saved records and assets. Import preserves library identity, history and replay receipts, rebuilds search and does not restore pending transfers. Markdown is for reading and cannot be imported. Exports are unencrypted and may include private text and assets; keep an operational snapshot separately.
+
+## Failure safety
+
+Destinations are staged and published without replacing existing directories. A corrupt snapshot asset fails before publication; import validates records and assets before publication as well. A failure reported after publication can leave a destination present (the parent directory is synced after rename). Inspect it rather than assuming the destination is absent; keep the original library and snapshot intact.
