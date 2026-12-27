@@ -1,0 +1,106 @@
+//! Run with the isolated verification APK installed; never uses personal Keychain entries.
+use kernel::Library;
+use receiver::{Receiver, pairing::Identity};
+use std::{
+    io::Write,
+    net::TcpListener,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+#[test]
+#[ignore = "requires an authorized Android device with deviceTest APKs"]
+fn android_delivery() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("mac");
+    let library = Library::init(&path)?;
+    let mut server = Receiver::new(&path, Identity::generate()?, None, true)?;
+    let ip = std::env::var("TEST_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
+    let port = 42978;
+    let socket = TcpListener::bind((ip.as_str(), port))?;
+    socket.set_nonblocking(true)?;
+    let start = Instant::now();
+    let enrollment = server.enrollment(&format!("https://{ip}:{port}")).unwrap();
+    let mut pipe = Command::new("adb")
+        .args([
+            "shell",
+            "-T",
+            "run-as",
+            "local.learning.verification",
+            "sh",
+            "-c",
+            "'cat > enrollment'",
+        ])
+        .stdin(Stdio::piped())
+        .spawn()?;
+    pipe.stdin
+        .take()
+        .unwrap()
+        .write_all(enrollment.as_bytes())?;
+    assert!(pipe.wait()?.success());
+    let mut child = Command::new("adb")
+        .args([
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-e",
+            "class",
+            "local.learning.TransferTest#pairedTransfer",
+            "-e",
+            "hardware",
+            "true",
+            "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut requests = 0;
+    while child.try_wait()?.is_none() {
+        if start.elapsed() > Duration::from_secs(120) {
+            child.kill()?;
+            anyhow::bail!("test timed out")
+        }
+        match socket.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false)?;
+                let mut paired = None;
+                match server.handle(stream, |origin, _| {
+                    paired = Some(origin.to_string());
+                    true
+                }) {
+                    Ok(()) => {
+                        requests += 1;
+                        if let Some(origin) = paired {
+                            server.enable_mirror(&origin)?;
+                        }
+                    }
+                    Err(e) => eprintln!("test connection: {e}"),
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let output = String::from_utf8(child.wait_with_output()?.stdout)?;
+    assert!(output.contains("OK (1 test)"), "{output}");
+    let items = library.list_inbox()?;
+    assert_eq!(items.len(), 1);
+    let item = &items[0];
+    assert_eq!(item.assets.len(), 2);
+    let snapshot = root.path().join("backup");
+    library.backup(&snapshot)?;
+    let restored = Library::restore(snapshot, root.path().join("restore"))?;
+    assert_eq!(restored.list_inbox()?.len(), 1);
+    for a in &item.assets {
+        let data = std::fs::read(root.path().join("restore/assets").join(&a.digest))?;
+        assert_eq!(hex::encode(openssl::sha::sha256(&data)), a.digest);
+        println!("{} {}", a.role, a.digest);
+    }
+    println!(
+        "one inbox item after replay and restore; {requests} HTTP responses in {:?}",
+        start.elapsed()
+    );
+    Ok(())
+}
