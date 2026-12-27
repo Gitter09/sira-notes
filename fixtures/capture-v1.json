@@ -1,0 +1,10 @@
+{
+  "payload_version": 1,
+  "id": "01944160-0000-7000-8000-000000000001",
+  "origin_device": "01944160-0000-7000-8000-000000000002",
+  "captured_at": "2026-12-27T09:30:00Z",
+  "metadata": {
+    "comment": "Why is the old address still cached?"
+  },
+  "assets": []
+}

@@ -1,0 +1,21 @@
+{
+  "forbidden": "FORBIDDEN_SESSION_SENTINEL",
+  "entries": [
+    { "id": "root", "parentId": null, "type": "session", "metadata": { "token": "FORBIDDEN_SESSION_SENTINEL" } },
+    { "id": "question", "parentId": "root", "type": "message", "timestamp": "2026-12-27T00:00:00Z", "message": { "role": "user", "content": "Why is the old DNS address cached?", "injectedContext": { "text": "FORBIDDEN_SESSION_SENTINEL" } } },
+    { "id": "answer-a", "parentId": "question", "type": "message", "message": { "role": "assistant", "timestamp": 1798329601000, "model": "synthetic", "content": [
+      { "type": "text", "text": "The resolver waits for TTL expiry." },
+      { "type": "thinking", "thinking": "FORBIDDEN_SESSION_SENTINEL" },
+      { "type": "text", "text": "FORBIDDEN_SESSION_SENTINEL", "hidden": true },
+      { "type": "toolCall", "arguments": { "token": "FORBIDDEN_SESSION_SENTINEL" } },
+      { "type": "text", "text": "API_KEY=FORBIDDEN_SESSION_SENTINEL" },
+      { "type": "image", "data": "FORBIDDEN_SESSION_SENTINEL" },
+      { "type": "text", "text": "Café ☕" }
+    ] } },
+    { "id": "tool", "parentId": "answer-a", "type": "message", "message": { "role": "toolResult", "content": "FORBIDDEN_SESSION_SENTINEL" } },
+    { "id": "answer-b", "parentId": "question", "type": "message", "message": { "role": "assistant", "content": "The browser may also cache DNS." } },
+    { "id": "orphan", "parentId": "missing", "type": "message", "message": { "role": "user", "content": "FORBIDDEN_SESSION_SENTINEL" } },
+    { "id": "cycle-a", "parentId": "cycle-b", "type": "message", "message": { "role": "system", "content": "FORBIDDEN_SESSION_SENTINEL" } },
+    { "id": "cycle-b", "parentId": "cycle-a", "type": "message", "message": { "role": "developer", "content": "FORBIDDEN_SESSION_SENTINEL" } }
+  ]
+}

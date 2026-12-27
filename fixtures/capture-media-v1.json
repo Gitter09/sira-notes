@@ -1,0 +1,25 @@
+{
+  "payload_version": 1,
+  "id": "01944160-0000-7000-8000-000000000003",
+  "origin_device": "01944160-0000-7000-8000-000000000002",
+  "captured_at": "2026-12-27T09:30:00Z",
+  "metadata": {
+    "comment": "Synthetic photo and audio for a capture with attachments."
+  },
+  "assets": [
+    {
+      "position": 0,
+      "role": "photo",
+      "media_type": "image/png",
+      "size_bytes": 79,
+      "digest": "487b747be89a204fe18e667737f9715974dfad9ecf9626a5c67b2ecc7940ef49"
+    },
+    {
+      "position": 1,
+      "role": "audio",
+      "media_type": "audio/wav",
+      "size_bytes": 1644,
+      "digest": "26e1cada3e2b7a85c5784e974f3e563ac7abd6dba50d6a13edb03f0b3fdc7e04"
+    }
+  ]
+}
