@@ -1,0 +1,15 @@
+[package]
+license.workspace = true
+name = "knowledge"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+receiver = { path = "../receiver" }
+clap = { version = "4", features = ["derive"] }
+kernel = { path = "../kernel" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+tempfile = "3"
