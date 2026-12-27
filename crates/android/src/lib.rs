@@ -1,0 +1,382 @@
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+use kernel::{CaptureManifest, Library, Receipt};
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum BridgeError {
+    #[error("{detail}")]
+    Invalid { detail: String },
+    #[error("{detail}")]
+    Conflict { detail: String },
+    #[error("{detail}")]
+    NotFound { detail: String },
+    #[error("{detail}")]
+    Corrupt { detail: String },
+    #[error("{detail}")]
+    Unsupported { detail: String },
+    #[error("query or library changed; restart pagination")]
+    StaleCursor,
+    #[error("library is busy")]
+    Busy,
+    #[error("{detail}")]
+    Storage { detail: String },
+}
+
+impl From<kernel::Error> for BridgeError {
+    fn from(error: kernel::Error) -> Self {
+        let detail = error.to_string();
+        match error {
+            kernel::Error::Invalid(_) | kernel::Error::Json(_) => Self::Invalid { detail },
+            kernel::Error::Conflict(_) => Self::Conflict { detail },
+            kernel::Error::StaleCursor => Self::StaleCursor,
+            kernel::Error::NotFound(_) => Self::NotFound { detail },
+            kernel::Error::Corrupt(_) => Self::Corrupt { detail },
+            kernel::Error::Unsupported(_) => Self::Unsupported { detail },
+            kernel::Error::Busy => Self::Busy,
+            kernel::Error::Io(_) | kernel::Error::Sql(_) => Self::Storage { detail },
+        }
+    }
+}
+
+type Result<T, E = BridgeError> = std::result::Result<T, E>;
+
+#[cfg(feature = "desktop")]
+#[derive(uniffi::Enum)]
+pub enum DesktopCommand {
+    Create,
+    Update,
+    Capture,
+    Relate,
+}
+
+fn decode_query(request: &str) -> Result<kernel::ClientQuery> {
+    Ok(serde_json::from_value(kernel::parse_input(request)?).map_err(kernel::Error::from)?)
+}
+
+#[derive(uniffi::Object)]
+pub struct Store {
+    library: Mutex<Library>,
+    lexical_staging: PathBuf,
+    canonical_staging: PathBuf,
+}
+
+#[uniffi::export]
+impl Store {
+    #[uniffi::constructor]
+    pub fn open(path: String) -> Result<Arc<Self>> {
+        let root = PathBuf::from(path);
+        Self::wrap(Library::open(&root)?, root)
+    }
+
+    #[uniffi::constructor]
+    pub fn init(path: String) -> Result<Arc<Self>> {
+        let root = PathBuf::from(path);
+        Self::wrap(Library::init(&root)?, root)
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[uniffi::export]
+impl Store {
+    pub fn query(&self, request: String) -> Result<String> {
+        let query = decode_query(&request)?;
+        encode(&self.lock()?.query(query)?)
+    }
+
+    pub fn mutate(&self, command: DesktopCommand, request: String) -> Result<String> {
+        let op = match command {
+            DesktopCommand::Create => "create",
+            DesktopCommand::Update => "update",
+            DesktopCommand::Capture => "capture",
+            DesktopCommand::Relate => "relate",
+        };
+        let input = kernel::parse_input(&request)?;
+        encode(&self.lock()?.operate(op, input)?)
+    }
+}
+
+#[uniffi::export]
+impl Store {
+    pub fn save_capture(
+        &self,
+        manifest_json: String,
+        staged_files: Vec<String>,
+        request_id: String,
+    ) -> Result<String> {
+        let manifest = CaptureManifest::parse(&manifest_json)?;
+        let staged = staged_files
+            .iter()
+            .map(|path| {
+                let path = Path::new(path);
+                let relative = path
+                    .strip_prefix(&self.lexical_staging)
+                    .or_else(|_| path.strip_prefix(&self.canonical_staging))
+                    .ok()
+                    .filter(|path| !path.as_os_str().is_empty())
+                    .ok_or_else(|| BridgeError::Invalid {
+                        detail: "asset path must be inside private staging".into(),
+                    })?;
+                Ok(self.canonical_staging.join(relative))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        encode(
+            &self
+                .lock()?
+                .save_staged_capture(&manifest, &staged, &request_id)?,
+        )
+    }
+
+    pub fn list_inbox(&self) -> Result<String> {
+        encode(&self.lock()?.list_inbox()?)
+    }
+
+    pub fn read_capture(&self, id: String) -> Result<String> {
+        encode(&self.lock()?.read_capture(&id)?)
+    }
+
+    pub fn claim_transfer(&self, id: String, destination: String, manual: bool) -> Result<bool> {
+        Ok(self.lock()?.claim_transfer(&id, &destination, manual)?)
+    }
+
+    pub fn finish_attempt(&self, id: String, reason: Option<String>) -> Result<()> {
+        Ok(self.lock()?.finish_attempt(&id, reason)?)
+    }
+
+    pub fn transfer_state(&self, id: String) -> Result<String> {
+        Ok(self.lock()?.transfer_state(&id)?)
+    }
+
+    pub fn pending_transfers(&self) -> Result<Vec<String>> {
+        Ok(self.lock()?.pending_transfers()?)
+    }
+
+    pub fn record_receipt(&self, receipt_json: String) -> Result<()> {
+        let receipt: Receipt = serde_json::from_str(&receipt_json).map_err(kernel::Error::from)?;
+        Ok(self.lock()?.record_receipt(&receipt)?)
+    }
+
+    pub fn assign_destination(&self, id: String, destination: String) -> Result<()> {
+        Ok(self.lock()?.assign_destination(&id, &destination)?)
+    }
+}
+
+impl Store {
+    fn wrap(library: Library, root: PathBuf) -> Result<Arc<Self>> {
+        let root = std::path::absolute(root).map_err(kernel::Error::from)?;
+        let canonical_root = root.canonicalize().map_err(kernel::Error::from)?;
+        Ok(Arc::new(Self {
+            library: Mutex::new(library),
+            lexical_staging: root.join("staging"),
+            canonical_staging: canonical_root.join("staging"),
+        }))
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, Library>> {
+        self.library.lock().map_err(|_| BridgeError::Corrupt {
+            detail: "library handle is poisoned".into(),
+        })
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct LibraryMirror {
+    inner: Mutex<kernel::Mirror>,
+    stage: PathBuf,
+}
+impl LibraryMirror {
+    fn lock(&self) -> Result<MutexGuard<'_, kernel::Mirror>> {
+        self.inner.lock().map_err(|_| BridgeError::Corrupt {
+            detail: "mirror handle is poisoned".into(),
+        })
+    }
+}
+#[uniffi::export]
+impl LibraryMirror {
+    #[uniffi::constructor]
+    pub fn open(path: String, library_id: String) -> Result<Arc<Self>> {
+        let root = PathBuf::from(path);
+        let stage = root
+            .parent()
+            .ok_or_else(|| BridgeError::Invalid {
+                detail: "expected private mirror path".into(),
+            })?
+            .to_owned();
+        let inner = Mutex::new(kernel::Mirror::open(&root, &library_id)?);
+        Ok(Arc::new(Self { inner, stage }))
+    }
+    pub fn checkpoint(&self) -> Result<Vec<u8>> {
+        Ok(self.lock()?.checkpoint()?)
+    }
+    pub fn inventory(&self) -> Result<Vec<u8>> {
+        Ok(self.lock()?.inventory()?)
+    }
+    pub fn apply_delta(&self, delta: Vec<u8>) -> Result<()> {
+        Ok(self.lock()?.apply(&delta)?)
+    }
+    pub fn query(&self, request: String) -> Result<String> {
+        let query = decode_query(&request)?;
+        encode(&self.lock()?.query(query)?)
+    }
+    pub fn cache_asset(&self, digest: String, path: String) -> Result<()> {
+        let file = Path::new(&path);
+        if file.parent() != Some(self.stage.as_path())
+            || !file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("asset-") && n.ends_with(".stage"))
+        {
+            return Err(BridgeError::Invalid {
+                detail: "expected staged mirror attachment".into(),
+            });
+        }
+        Ok(self.lock()?.cache_asset(&digest, file)?)
+    }
+    pub fn asset_path(&self, digest: String) -> Result<String> {
+        Ok(self
+            .lock()?
+            .asset_path(&digest)?
+            .to_string_lossy()
+            .into_owned())
+    }
+}
+
+fn encode(value: &impl serde::Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|error| BridgeError::Corrupt {
+        detail: error.to_string(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn mirror_reads_match_desktop_and_cannot_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut mac = Library::init(dir.path().join("mac")).unwrap();
+        mac.operate("create",serde_json::json!({"kind":"note","text":"cross platform","client_id":"test","request_id":"one"})).unwrap();
+        let phone = LibraryMirror::open(
+            dir.path().join("mirror").display().to_string(),
+            mac.id().unwrap(),
+        )
+        .unwrap();
+        phone
+            .apply_delta(
+                kernel::MirrorFeed::default()
+                    .delta(&mac, &phone.checkpoint().unwrap())
+                    .unwrap(),
+            )
+            .unwrap();
+        let query = kernel::ClientQuery::Search(serde_json::json!({"text":"cross platform"}));
+        let reply = phone.query(encode(&query).unwrap()).unwrap();
+        assert_eq!(reply, encode(&mac.query(query).unwrap()).unwrap());
+        assert!(
+            phone
+                .query(
+                    r#"{"operation":"create","arguments":{"kind":"note","text":"denied"}}"#.into()
+                )
+                .is_err()
+        );
+    }
+
+    fn save_photo(store: &Store, path: &Path, request_id: &str) -> Result<String> {
+        store.save_capture(
+            serde_json::json!({
+                "payload_version": 1,
+                "id": "01950000-0000-7000-8000-000000000001",
+                "origin_device": "01950000-0000-7000-8000-000000000002",
+                "captured_at": "2026-01-01T00:00:00Z",
+                "metadata": {},
+                "assets": [{
+                    "position": 0,
+                    "role": "attachment",
+                    "media_type": "image/jpeg",
+                    "size_bytes": 0,
+                    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }]
+            })
+            .to_string(),
+            vec![path.to_str().unwrap().into()],
+            request_id.into(),
+        )
+    }
+
+    #[test]
+    fn rejects_paths_outside_staging_and_parent_components() {
+        let library = tempfile::tempdir().unwrap();
+        let store = Store::init(library.path().to_str().unwrap().into()).unwrap();
+        let staging = library.path().join("staging");
+        let valid = staging.join("photo");
+        let outside = library.path().join("photo");
+        fs::write(&valid, b"").unwrap();
+        fs::write(&outside, b"").unwrap();
+
+        for path in [outside, staging.join("../staging/photo")] {
+            assert!(matches!(
+                save_photo(&store, &path, "invalid-photo"),
+                Err(BridgeError::Invalid { .. })
+            ));
+        }
+        save_photo(&store, &valid, "save-photo").unwrap();
+    }
+
+    #[test]
+    fn replays_after_removing_staged_media() {
+        let library = tempfile::tempdir().unwrap();
+        let store = Store::init(library.path().to_str().unwrap().into()).unwrap();
+        let photo = library.path().join("staging/photo");
+        fs::write(&photo, b"").unwrap();
+        let saved = save_photo(&store, &photo, "save-photo").unwrap();
+        fs::remove_file(&photo).unwrap();
+
+        assert_eq!(save_photo(&store, &photo, "save-photo").unwrap(), saved);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn accepts_staged_paths_under_an_alias_of_the_library_root() {
+        let parent = tempfile::tempdir().unwrap();
+        let real = parent.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let alias = parent.path().join("alias");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let root = alias.join("library");
+        let store = Store::init(root.to_str().unwrap().into()).unwrap();
+        let photo = root.join("staging/photo");
+        fs::write(&photo, b"").unwrap();
+
+        save_photo(&store, &photo, "save-photo").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinks_even_when_they_point_inside_staging() {
+        use std::os::unix::fs::symlink;
+
+        let library = tempfile::tempdir().unwrap();
+        let store = Store::init(library.path().to_str().unwrap().into()).unwrap();
+        let staging = library.path().join("staging");
+        fs::create_dir(staging.join("draft")).unwrap();
+        fs::write(staging.join("draft/photo"), b"").unwrap();
+        symlink("draft/photo", staging.join("link")).unwrap();
+        symlink("draft", staging.join("alias")).unwrap();
+        for path in ["link", "alias/photo"] {
+            assert!(matches!(
+                save_photo(&store, &staging.join(path), "invalid-photo"),
+                Err(BridgeError::Invalid { .. })
+            ));
+        }
+        fs::rename(&staging, library.path().join("other")).unwrap();
+        symlink("other", &staging).unwrap();
+        assert!(matches!(
+            save_photo(&store, &staging.join("draft/photo"), "invalid-photo"),
+            Err(BridgeError::Invalid { .. })
+        ));
+    }
+}

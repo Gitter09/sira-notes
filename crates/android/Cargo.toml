@@ -1,0 +1,28 @@
+[package]
+license.workspace = true
+name = "android-bridge"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "learning_bridge"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+desktop = []
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+kernel = { path = "../kernel" }
+serde = "1"
+serde_json = "1"
+thiserror = "2"
+uniffi = "=0.29.5"
+
+[dev-dependencies]
+tempfile = "3"

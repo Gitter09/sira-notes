@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/receiver", "crates/cli"]
+members = ["crates/kernel", "crates/cli", "crates/android", "crates/receiver"]
 
 [workspace.package]
 license = "GPL-3.0-only"
