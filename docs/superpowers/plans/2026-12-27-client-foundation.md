@@ -1,0 +1,9 @@
+# Client foundation implementation
+
+Design: `docs/superpowers/specs/2026-12-27-client-foundation-design.md`. No UI or two-way editing.
+
+1. `crates/kernel/tests/foundation.rs`: exercise mixed-library search, bounded graph, racing writes, receipt replay and interrupted writes on temporary libraries. Record timing, not machine-sensitive pass thresholds. Run `cargo test -p kernel --test foundation -- --nocapture`.
+2. `crates/kernel/{migrations/0005_views.sql,src/views.rs,tests/views.rs}`: revision-backed board placements and visual lines with version checks, undo and explicit promotion. Integrate via `knowledge.rs`, `query.rs`, `store.rs`, `interchange.rs`. Verify independent references and round trip. Migration creates a pre-upgrade snapshot; restore to a separate directory for rollback.
+3. `crates/kernel/src/{client,mirror}.rs`: shared typed read requests and snapshot identity; project only live read data. Use stable row keys and hashes, verify base/target and atomically apply only changed rows and deletions. Test wrong library, malformed delta, rollback, interrupted apply and missing media in `tests/mirror.rs`. Mirror is disposable, never touch the capture store during replacement.
+4. `crates/receiver/src/{lib,pairing,delivery}.rs`, `crates/cli/src/main.rs`: explicit per-pair grant, pinned authenticated delta and authorized media access. Test denial before grant and after revocation. `crates/android/src/lib.rs` and Android transport: expose read-only mirror client, refresh and verified media staging separately from outbound delivery. Test bridge and build Kotlin bindings. No CLI subprocess or SQL in either UI.
+5. Run focused kernel, receiver, CLI and bridge tests, formatting, lint and Android build. Compare search and evidence across clients and report physical-device limits. Revoke grants to stop transfers; clear the local mirror to remove cached private data.
