@@ -1,0 +1,267 @@
+package local.learning
+
+import android.graphics.ImageDecoder
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import java.io.File
+import java.io.FileInputStream
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+@Composable
+fun InboxScreen(vm: CaptureViewModel) {
+    val playback = remember { InboxPlayback() }
+    val context = LocalContext.current.applicationContext
+    val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
+    DisposableEffect(lifecycle, playback) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) playback.stop()
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            playback.stop()
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        if (vm.items.isEmpty()) {
+            item { Text("Nothing saved on this phone yet.", style = MaterialTheme.typography.bodyLarge) }
+        }
+        items(vm.items.asReversed(), key = { it.id }) { item ->
+            val syncStatus by produceState("Checking…", context, item.id) {
+                do {
+                    value = try {
+                        TransferWorker.status(context, item.id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        "Status unavailable"
+                    }
+                    val refresh = when (value) {
+                        "Sending" -> 1_000L
+                        "Pending" -> 5_000L
+                        else -> break
+                    }
+                    delay(refresh)
+                } while (true)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    remember(item.created) { inboxDate(item.created) },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Sync: $syncStatus",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (item.comment.isNotBlank()) Text(item.comment, style = MaterialTheme.typography.bodyLarge)
+                        if (item.url.isNotBlank()) Text(item.url, color = MaterialTheme.colorScheme.primary)
+                        val reading = item.reading
+                        if (reading.title.isNotBlank()) Text("Book: ${reading.title}")
+                        if (reading.chapter.isNotBlank()) Text("Chapter: ${reading.chapter}")
+                        if (reading.location.isNotBlank()) Text("Location: ${reading.location}")
+                    }
+                }
+                for ((index, part) in item.parts.withIndex()) {
+                    when (part.role) {
+                        "photo" -> InboxPhoto(part.path)
+                        "audio" -> {
+                            val active = playback.part == (item.id to index)
+                            TextButton(
+                                onClick = {
+                                    if (active) playback.stop()
+                                    else playback.play(item.id to index, part.path, vm::error)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(if (active) "Stop audio" else "Play audio") }
+                        }
+                    }
+                }
+                if (item.parts.any { it.role == "photo" }) {
+                    TextButton(
+                        onClick = {
+                            playback.stop()
+                            vm.recognize(item)
+                        },
+                        enabled = !vm.busy && vm.ocrSource == null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text("Recognize photo text") }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+    }
+
+    val ocrText = vm.ocrText
+    if (vm.ocrSource != null && ocrText != null) {
+        AlertDialog(
+            onDismissRequest = { if (!vm.busy) vm.cancelOcr() },
+            properties = DialogProperties(dismissOnClickOutside = false),
+            title = { Text("Review recognized text") },
+            text = {
+                OutlinedTextField(
+                    value = ocrText,
+                    onValueChange = vm::editOcr,
+                    enabled = !vm.busy,
+                    label = { Text("Recognized text") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 8,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = vm::saveOcr,
+                    enabled = !vm.busy && ocrText.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Save text") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = vm::cancelOcr,
+                    enabled = !vm.busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun InboxPhoto(path: String) {
+    val photo by produceState<Result<ImageBitmap>?>(null, path) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                val bitmap = if (Build.VERSION.SDK_INT >= 28) {
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        decoder.setTargetSampleSize(bitmapSampleSize(maxOf(info.size.width, info.size.height), 1600))
+                    }
+                } else {
+                    decodeSampledBitmap(path, 1600)
+                }
+                Result.success(requireNotNull(bitmap).asImageBitmap())
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
+    }
+    val image = photo?.getOrNull()
+    if (image != null) {
+        Image(
+            bitmap = image,
+            contentDescription = "Original photo preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+        )
+    } else {
+        Text(
+            if (photo == null) "Loading photo…" else "Photo unavailable",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun inboxDate(created: String): String = try {
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withZone(ZoneId.systemDefault()).format(Instant.parse(created))
+} catch (_: java.time.DateTimeException) {
+    created
+}
+
+private class InboxPlayback {
+    var part by mutableStateOf<Pair<String, Int>?>(null)
+        private set
+    private var player: MediaPlayer? = null
+
+    fun play(key: Pair<String, Int>, path: String, onError: (String) -> Unit) {
+        stop()
+        fun failed() {
+            stop()
+            onError("This audio could not be played.")
+        }
+        try {
+            val next = MediaPlayer()
+            player = next
+            part = key
+            next.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build())
+            next.setOnPreparedListener { prepared ->
+                if (player === prepared) {
+                    try {
+                        prepared.start()
+                    } catch (_: IllegalStateException) {
+                        failed()
+                    }
+                }
+            }
+            next.setOnCompletionListener { if (player === it) stop() }
+            next.setOnErrorListener { source, _, _ ->
+                if (player === source) failed()
+                true
+            }
+            FileInputStream(path).use { next.setDataSource(it.fd) }
+            next.prepareAsync()
+        } catch (_: Exception) {
+            failed()
+        }
+    }
+
+    fun stop() {
+        val previous = player
+        player = null
+        part = null
+        previous?.release()
+    }
+}

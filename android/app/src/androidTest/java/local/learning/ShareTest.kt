@@ -1,0 +1,147 @@
+package local.learning
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ShareTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    @Test fun rotatingShareActivityDoesNotReplayTheOriginalUrl() = withFreshLibrary {
+        val original = "https://example.invalid/original"
+        val edited = "https://example.invalid/edited"
+        ActivityScenario.launch<MainActivity>(share(original)).use { scenario ->
+            assertEquals(original, settledDraft(scenario).url)
+            scenario.onActivity { ViewModelProvider(it)[CaptureViewModel::class.java].setUrl(edited) }
+            val beforeRotation = settledDraft(scenario)
+            assertEquals(edited, beforeRotation.url)
+
+            // Rotate only this activity, without changing system rotation settings.
+            var before: MainActivity? = null
+            var target = Configuration.ORIENTATION_UNDEFINED
+            scenario.onActivity { activity ->
+                before = activity
+                val landscape = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                target = if (landscape) Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE
+                activity.requestedOrientation = if (landscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                }
+            }
+            val afterRotation = settledDraft(scenario) { activity ->
+                activity !== before && activity.resources.configuration.orientation == target
+            }
+
+            assertEquals(beforeRotation, afterRotation)
+        }
+    }
+
+    @Test fun identicalSharesReturnFromInboxToCapture() = withFreshLibrary {
+        val url = "https://example.invalid/repeated"
+        ActivityScenario.launch<MainActivity>(share(url)).use { scenario ->
+            assertEquals(url, settledDraft(scenario).url)
+            for (count in 1..2) {
+                compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
+                compose.onNodeWithText("Back").assertIsDisplayed()
+
+                scenario.onActivity { it.startActivity(share(url)) }
+
+                // startActivity returns before onNewIntent has dispatched the new share.
+                compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Capture").isDisplayed() }
+                assertEquals(List(count) { url }.joinToString("\n\n"), settledDraft(scenario).comment)
+            }
+        }
+    }
+
+    @Test fun reportTenAppSideUrlSaveTimings() = withFreshLibrary { root ->
+        val urls = (1..10).map { "https://example.invalid/share/$it" }
+        for ((index, url) in urls.withIndex()) {
+            val intent = share(url)
+            val start = SystemClock.elapsedRealtime()
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                assertEquals(url, settledDraft(scenario).url)
+                compose.onNodeWithText("Save").assertIsDisplayed().assertIsEnabled().performClick()
+                val confirmation = compose.onNodeWithText("Saved on phone")
+                compose.waitUntil(TIMEOUT_MS) { confirmation.isDisplayed() }
+                val elapsed = SystemClock.elapsedRealtime() - start
+                instrumentation.sendStatus(2, Bundle().apply {
+                    putString("stream", "\nApp-side ACTION_SEND launch to save confirmation ${index + 1}/10: ${elapsed} ms\n")
+                })
+                assertEquals("", settledDraft(scenario).url)
+            }
+        }
+        DraftStore(context, root).use { store ->
+            assertEquals(urls.sorted(), store.inbox().map { it.url }.sorted())
+        }
+    }
+
+    private fun share(url: String) = Intent(context, MainActivity::class.java).apply {
+        action = Intent.ACTION_SEND
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, url)
+    }
+
+    private fun settledDraft(
+        scenario: ActivityScenario<MainActivity>,
+        activityMatches: (MainActivity) -> Boolean = { true },
+    ): Draft {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+        do {
+            var draft: Draft? = null
+            scenario.onActivity { activity ->
+                // A resumed activity may not yet have an attached Compose hierarchy.
+                if (activity.window.decorView.isShown && activity.hasWindowFocus() && activityMatches(activity)) {
+                    val vm = ViewModelProvider(activity)[CaptureViewModel::class.java]
+                    if (!vm.busy) draft = vm.draft
+                }
+            }
+            draft?.let { return it }
+            SystemClock.sleep(25)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Capture did not settle in the expected activity configuration")
+    }
+
+    private fun withFreshLibrary(test: (File) -> Unit) {
+        val root = File(context.filesDir, "library")
+        assertFalse("Share instrumentation requires an app install with no existing library", root.exists())
+        val syntheticIdentityFiles = listOf("installation-id", "installation-id.new", "installation-id.bak")
+            .map { File(context.filesDir, it) }
+            .filterNot(File::exists)
+        try {
+            test(root)
+        } finally {
+            check(root.deleteRecursively()) { "Could not delete synthetic share library" }
+            for (file in syntheticIdentityFiles) {
+                check(!file.exists() || file.delete()) { "Could not delete synthetic installation identity" }
+            }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 10_000L
+    }
+}

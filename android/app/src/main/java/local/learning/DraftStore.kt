@@ -1,0 +1,286 @@
+package local.learning
+
+import android.content.Context
+import android.util.AtomicFile
+import java.io.Closeable
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.learning_bridge.BridgeException
+import uniffi.learning_bridge.Store
+
+data class Part(val path: String, val role: String, val mediaType: String, val digest: String, val size: Long)
+data class Reading(val title: String = "", val chapter: String = "", val location: String = "")
+data class Draft(
+    val id: String,
+    val created: String,
+    val comment: String = "",
+    val parts: List<Part> = emptyList(),
+    val reading: Reading = Reading(),
+    val url: String = "",
+)
+data class Item(
+    val id: String,
+    val created: String,
+    val comment: String,
+    val parts: List<Part>,
+    val reading: Reading,
+    val url: String,
+)
+
+class DraftStore(context: Context, root: File = File(context.filesDir, "library")) : Closeable {
+    private val directory = root.absoluteFile
+    private val draftKey = directory.canonicalFile
+    val staging = File(directory, "staging")
+    private val draftFile = AtomicFile(File(directory, "draft.json"))
+    private val origin = installationId(context)
+    private val store = synchronized(draftLock) {
+        if (!directory.exists() || directory.list()?.isEmpty() == true) {
+            Store.init(directory.path)
+        } else {
+            Store.open(directory.path)
+        }
+    }
+    private var observed: Draft? = null
+
+    @Synchronized
+    fun load(): Draft = synchronized(draftLock) {
+        (readActiveDraft() ?: blankDraft()).also { observed = it }
+    }
+
+    @Synchronized
+    fun persist(draft: Draft) = synchronized(draftLock) {
+        persist(draft, readActiveDraft())
+    }
+
+    private fun persist(draft: Draft, current: Draft?) {
+        val blank = blankDrafts[draftKey]
+        check(
+            if (current != null) current.id == draft.id && (current == observed || current == draft)
+            else if (blank != null) blank.id == draft.id
+            else observed == null && !committed(draft.id),
+        ) { "This draft is no longer active." }
+        if (current == draft) {
+            observed = current
+            return
+        }
+        val assets = JSONArray()
+        draft.parts.forEachIndexed { index, part ->
+            assets.put(part.asset(index).put("path", part.path))
+        }
+        val metadata = JSONObject()
+            .put("comment", draft.comment)
+            .put("url", draft.url)
+            .put("reading_context", JSONObject()
+                .put("title", draft.reading.title)
+                .put("chapter", draft.reading.chapter)
+                .put("location", draft.reading.location))
+        draftFile.replace(draft.manifest(origin, assets, metadata).toString())
+        blankDrafts.remove(draftKey)
+        observed = draft
+        if (current != null) releaseRemoved(current.parts, draft.parts)
+    }
+
+    @Synchronized
+    fun save(draft: Draft): Draft = synchronized(draftLock) {
+        val next = if (committed(draft.id)) {
+            // Replays validate the receipt without reopening deleted staged files.
+            commit(draft, draft.metadata())
+            readActiveDraft() ?: blankDraft()
+        } else {
+            persist(draft, readActiveDraft())
+            commit(draft, draft.metadata())
+            retire(draft.parts)
+            blankDraft()
+        }
+        next.also { observed = it }
+    }
+
+    @Synchronized
+    fun inbox(): List<Item> {
+        val captures = JSONArray(store.listInbox())
+        return List(captures.length()) { index ->
+            captures.getJSONObject(index).item { asset ->
+                val digest = asset.getString("digest")
+                check(digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' })
+                File(directory, "assets/$digest").path
+            }
+        }
+    }
+
+    @Synchronized
+    fun recent(): Reading? {
+        val captures = JSONArray(store.listInbox())
+        for (index in captures.length() - 1 downTo 0) {
+            val capture = captures.getJSONObject(index)
+            if (capture.getString("origin_device") != origin) continue
+            val reading = capture.getJSONObject("metadata").reading()
+            if (reading.title.isNotBlank() || reading.chapter.isNotBlank()) {
+                return reading.copy(location = "")
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun saveOcr(sourceId: String, text: String) {
+        require(text.isNotBlank()) { "Enter text before saving the OCR addition." }
+        store.readCapture(sourceId)
+        val addition = emptyDraft().copy(comment = text)
+        commit(addition, addition.metadata().put("derived_from", sourceId))
+    }
+
+    @Synchronized
+    override fun close() = store.destroy()
+
+    private fun blankDraft(): Draft = blankDrafts.getOrPut(draftKey, ::emptyDraft)
+
+    private fun readActiveDraft(): Draft? {
+        val json = draftFile.readOrNull() ?: return null
+        val item = JSONObject(json).item { it.getString("path") }
+        if (committed(item.id)) {
+            // Reconcile if the process was interrupted after the native commit.
+            retire(item.parts)
+            return null
+        }
+        return Draft(item.id, item.created, item.comment, item.parts, item.reading, item.url)
+    }
+
+    private fun committed(id: String): Boolean = try {
+        JSONObject(store.readCapture(id)).getString("origin_device") == origin
+    } catch (_: BridgeException.NotFound) {
+        false
+    }
+
+    private fun commit(draft: Draft, metadata: JSONObject) {
+        val assets = JSONArray()
+        draft.parts.forEachIndexed { index, part -> assets.put(part.asset(index)) }
+        val manifest = draft.manifest(origin, assets, metadata)
+        val receipt = JSONObject(store.saveCapture(manifest.toString(), draft.parts.map(Part::path), draft.id))
+        check(receipt.getString("id") == draft.id && receipt.getLong("version") > 0) {
+            "The saved capture receipt did not match this draft."
+        }
+    }
+
+    private fun retire(parts: List<Part>) {
+        // AtomicFile.delete can leave the marker. Don't repeat cleanup after offering the blank.
+        if (draftKey !in blankDrafts) releaseRemoved(parts, emptyList())
+        draftFile.delete()
+    }
+
+    private fun releaseRemoved(previous: List<Part>, retained: List<Part>) {
+        if (previous.isEmpty()) return
+        try {
+            val stagingPath = staging.canonicalFile
+            val keptPaths = retained.mapTo(HashSet()) { File(it.path).canonicalFile }
+            for (part in previous) {
+                val file = File(part.path).absoluteFile
+                if (file.name != "." && file.name != ".." && file.parentFile?.canonicalFile == stagingPath &&
+                    file.isFile && file.canonicalFile !in keptPaths
+                ) {
+                    file.delete()
+                }
+            }
+        } catch (_: IOException) {
+            // Cleanup cannot invalidate the committed capture or the replacement draft.
+        }
+    }
+}
+
+// ponytail: one process-wide lock for Android's local library; shard by root if needed.
+private val draftLock = Any()
+// Keep the unsaved blank's identity across handles without writing a new journal.
+private val blankDrafts = mutableMapOf<File, Draft>()
+
+private fun emptyDraft(): Draft {
+    val now = Instant.now()
+    return Draft(uuidV7(now), now.toString())
+}
+
+private fun uuidV7(now: Instant): String {
+    val random = UUID.randomUUID()
+    val timestamp = (now.toEpochMilli() and 0xFFFFFFFFFFFFL) shl 16
+    val versionAndRandom = 0x7000L or (random.mostSignificantBits and 0x0FFFL)
+    return UUID(timestamp or versionAndRandom, random.leastSignificantBits).toString()
+}
+
+private val installationLock = Any()
+
+internal fun installationId(context: Context): String = synchronized(installationLock) {
+    val file = AtomicFile(File(context.filesDir, "installation-id"))
+    file.readOrNull() ?: uuidV7(Instant.now()).also(file::replace)
+}
+
+private fun AtomicFile.readOrNull(): String? = try {
+    readFully().decodeToString()
+} catch (error: FileNotFoundException) {
+    if (baseFile.exists()) throw error
+    null
+}
+
+private fun AtomicFile.replace(value: String) {
+    val stream = startWrite()
+    try {
+        stream.write(value.encodeToByteArray())
+        stream.fd.sync()
+        finishWrite(stream)
+    } catch (error: Exception) {
+        failWrite(stream)
+        throw error
+    }
+    // AtomicFile logs rename failures rather than propagating them.
+    check(readOrNull() == value) { "Could not persist capture state." }
+}
+
+private fun Part.asset(index: Int) = JSONObject()
+    .put("position", index)
+    .put("role", role)
+    .put("media_type", mediaType)
+    .put("size_bytes", size)
+    .put("digest", digest)
+
+private fun Draft.metadata() = JSONObject().apply {
+    if (comment.isNotEmpty()) put("comment", comment)
+    if (url.isNotBlank()) put("url", url)
+    val context = JSONObject().apply {
+        if (reading.title.isNotBlank()) put("title", reading.title)
+        if (reading.chapter.isNotBlank()) put("chapter", reading.chapter)
+        if (reading.location.isNotBlank()) put("location", reading.location)
+    }
+    if (context.length() > 0) put("reading_context", context)
+}
+
+private fun Draft.manifest(origin: String, assets: JSONArray, metadata: JSONObject) = JSONObject()
+    .put("payload_version", 1)
+    .put("id", id)
+    .put("origin_device", origin)
+    .put("captured_at", created)
+    .put("metadata", metadata)
+    .put("assets", assets)
+
+private fun JSONObject.reading(): Reading = optJSONObject("reading_context")?.let {
+    Reading(it.optString("title"), it.optString("chapter"), it.optString("location"))
+} ?: Reading()
+
+private fun JSONObject.item(path: (JSONObject) -> String): Item {
+    val metadata = getJSONObject("metadata")
+    val assets = getJSONArray("assets")
+    return Item(
+        getString("id"),
+        getString("captured_at"),
+        metadata.optString("comment"),
+        List(assets.length()) { index ->
+            val asset = assets.getJSONObject(index)
+            Part(
+                path(asset), asset.getString("role"), asset.getString("media_type"),
+                asset.getString("digest"), asset.getLong("size_bytes"),
+            )
+        },
+        metadata.reading(),
+        metadata.optString("url"),
+    )
+}
