@@ -21,3 +21,7 @@ Separated the learning vision from the available source preview in the [index](i
 ## 2026-12-29 — Contribution guidance
 
 Linked the [quickstart](quickstart.md#contribute) to guidance on first contributions, AI-assisted changes and review evidence.
+
+## 2026-12-29 — Community and release guidance
+
+Added support and security routes to the [index](index.md) and documented [PR checks and draft review](operations/verification.md#pull-request-checks-and-preview-drafts).

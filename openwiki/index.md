@@ -12,6 +12,8 @@ The source preview offers a sample-only Mac workspace, Android offline capture w
 
 ## Start with a task
 
+- **Get help:** [Support and discussions](../SUPPORT.md) · [Report security issues privately](../SECURITY.md) · [Preview changes](../CHANGELOG.md)
+
 - **Use the Mac preview:** [Build and launch](quickstart.md#try-the-native-mac-workspace) · [Commands and shortcuts](../docs/frontend.md) · [Review a capture](../docs/frontend.md#capture-review)
 - **Use Android:** [Build, capture and pair](operations/devices.md)
 - **Change Sira:** [Contributor setup](quickstart.md#contribute) · [Checks by subsystem](operations/verification.md) · [Design guide](../docs/design-guide.md)

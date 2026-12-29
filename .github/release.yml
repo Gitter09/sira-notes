@@ -1,0 +1,14 @@
+changelog:
+  categories:
+    - title: Breaking changes
+      labels: ['breaking change']
+    - title: New workflows
+      labels: [enhancement]
+    - title: Fixes and accessibility
+      labels: [bug, accessibility]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ['*']

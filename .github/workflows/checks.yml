@@ -1,0 +1,92 @@
+name: Verify
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  docs:
+    name: Documentation and commit hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: scripts/test-commits.sh
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          args: --offline --include-fragments --no-progress './**/*.md'
+          fail: true
+  adapters:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: adapters
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+  mac:
+    name: Rust workspace and native Mac
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: bash scripts/build-mac.sh
+      - name: Smoke-test preview archives without uploading
+        run: |
+          if scripts/package-preview.sh bad-tag; then exit 1; fi
+          directory=$(scripts/package-preview.sh v0.0.0)
+          tar -tzf "$directory/sira-v0.0.0-source.tar.gz" > "$directory/files"
+          grep -Fx 'sira-v0.0.0/LICENSE' "$directory/files"
+          tar -xzf "$directory"/*-cli-*.tar.gz -C "$directory"
+          "$directory/knowledge" --help
+      - name: Verify signature, exercise panes and restore the workspace
+        run: |
+          codesign --verify target/mac-client/Sira.app
+          app=target/mac-client/Sira.app/Contents/MacOS/Sira
+          SIRA_HOME="$(mktemp -d)" "$app" --self-test
+          export SIRA_HOME="$(mktemp -d)"
+          "$app" --exercise-workspace
+          "$app" --check-restored
+  android:
+    name: Android verification app and instrumentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Select JDK 21 and install native targets
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          sdkmanager 'platforms;android-36' 'ndk;27.2.12479018'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - run: ./scripts/build-android.sh
+      - run: ./gradlew :app:assembleDeviceTest :app:assembleDeviceTestAndroidTest
+        working-directory: android
+      - run: sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: cd android && ./gradlew :app:connectedDeviceTestAndroidTest
