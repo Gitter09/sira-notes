@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f6">
+  <title>Sira — Prototype</title>
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="capture.css">
+  <link rel="stylesheet" href="inbox.css">
+  <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="review.css">
+  <link rel="stylesheet" href="search.css">
+  <script defer src="store.js"></script>
+  <script defer src="capture.js"></script>
+  <script defer src="inbox.js"></script>
+  <script defer src="library.js"></script>
+  <script defer src="workspace.js"></script>
+  <script defer src="review.js"></script>
+  <script defer src="search.js"></script>
+  <script defer src="shell.js"></script>
+</head>
+<body>
+  <header class="shell-strip">
+    <span class="shell-strip-label">Sira prototype</span>
+    <div class="shell-platforms" role="group" aria-label="Preview platform">
+      <button type="button" data-platform="mac">Mac</button>
+      <button type="button" data-platform="android">Android</button>
+    </div>
+    <button class="shell-settings" type="button" aria-label="Prototype settings"><span>Settings</span></button>
+  </header>
+  <div class="shell-stage">
+    <div class="shell-app">
+      <aside id="shell-sidebar" class="shell-sidebar" aria-label="Workspace sidebar">
+        <div class="shell-brand">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M7 24c5-2 16-9 16-14 0-2-1.2-3-3-3-4 0-9 5-9 9 0 3 3 4 6 2l8-5M7 24c2.5-1 4 0 4 1.5 0 2-3.2 2.3-4.5.8C5 24.5 6 22 8 21"/><path d="m25 13-2.4.1m2.4-.1-1 2.2"/></svg>
+          <span>Sira</span>
+        </div>
+        <button class="shell-new" type="button" data-new-note>New note</button>
+        <nav class="shell-desktop-nav" aria-label="Workspace"></nav>
+        <div class="shell-library-label">Local library</div>
+      </aside>
+      <div class="shell-main">
+        <div class="shell-compact"><button type="button" aria-controls="shell-sidebar" aria-expanded="false">Sidebar</button><span>Sira</span></div>
+        <main id="screen" tabindex="-1"></main>
+        <nav class="shell-mobile-nav" aria-label="Android navigation"></nav>
+      </div>
+    </div>
+  </div>
+  <dialog class="shell-dialog" aria-labelledby="shell-settings-title">
+    <form method="dialog">
+      <div class="shell-dialog-head"><h2 id="shell-settings-title">Prototype settings</h2><button type="submit" aria-label="Close settings"></button></div>
+      <p>Changes are stored in this browser. No devices connect and nothing is sent over the network.</p>
+      <label class="shell-offline"><span><strong>Simulate offline</strong><small>Captures stay pending until you go online.</small></span><input type="checkbox"></label>
+      <p class="shell-setting-status" role="status"></p>
+      <button class="primary" type="submit">Done</button>
+    </form>
+  </dialog>
+  <div class="shell-toast" role="status"></div>
+</body>
+</html>

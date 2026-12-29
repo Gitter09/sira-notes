@@ -1,0 +1,5 @@
+https://github.com/Jakubantalik/Libraries.dev
+https://github.com/cathrynlavery/diagram-design
+https://github.com/google/artemis
+https://github.com/wyzowl/sfx-kit
+https://github.com/flohoeller/affectui

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 864" role="img" aria-labelledby="title desc">
+  <title id="title">Networks: A Field Guide, page 86</title>
+  <desc id="desc">A textbook passage about cached DNS records, with a timeline showing a resolver retaining an old answer for two minutes after an authoritative change.</desc>
+  <rect width="720" height="864" fill="#b9b6a6"/>
+  <path d="M37 31L693 45 674 846 43 824Z" fill="#9b9787"/>
+  <g transform="translate(33 20) rotate(1 327 400)">
+    <rect width="655" height="807" fill="#faf6e8"/>
+    <path d="M22 0v807" stroke="#eee8d7" stroke-width="12"/>
+    <g fill="#282a24" font-family="Georgia, serif">
+      <text x="69" y="74" font-size="13" letter-spacing="2.3">4  /  NAME RESOLUTION</text>
+      <path d="M69 91H587" stroke="#8c8a7d"/>
+      <text x="67" y="152" font-size="36">A resolver’s cached answer</text>
+      <text x="69" y="210" font-size="19">
+        <tspan x="69">A recursive resolver may reuse a cached answer while its</tspan>
+        <tspan x="69" dy="28">time to live (TTL) remains positive. The TTL returned to</tspan>
+        <tspan x="69" dy="28">the client is the time remaining, not a new lease. When an</tspan>
+        <tspan x="69" dy="28">authoritative record changes, a resolver that cached the</tspan>
+        <tspan x="69" dy="28">old address may continue to return it until that cached</tspan>
+        <tspan x="69" dy="28">answer expires.</tspan>
+      </text>
+      <text x="69" y="419" font-size="14" font-weight="bold">FIGURE 4.3</text>
+      <text x="587" y="419" text-anchor="end" font-size="15">An update does not restart a cache timer</text>
+      <rect x="69" y="439" width="518" height="157" fill="#eeeee0"/>
+      <g font-family="system-ui, sans-serif" font-size="15">
+        <path d="M116 518H538m-8-5 8 5-8 5M116 509v18m250-18v18m157-18v18" stroke="#3e5142" fill="none" stroke-width="1.5"/>
+        <circle cx="116" cy="518" r="4" fill="#465d48"/>
+        <circle cx="366" cy="518" r="4" fill="#a26438"/>
+        <circle cx="523" cy="518" r="4" fill="#465d48"/>
+        <text x="116" y="489" text-anchor="middle">00:00</text>
+        <text x="366" y="489" text-anchor="middle">03:00</text>
+        <text x="523" y="489" text-anchor="middle">05:00</text>
+        <text x="116" y="558" text-anchor="middle">Cache answer</text>
+        <text x="366" y="558" text-anchor="middle">Record changes</text>
+        <text x="523" y="558" text-anchor="middle">Cache expires</text>
+      </g>
+      <text x="69" y="647" font-size="19">
+        <tspan x="69">When two clients disagree, identify the resolver each one</tspan>
+        <tspan x="69" dy="28">used. A resolver that fetched the record after the change</tspan>
+        <tspan x="69" dy="28">can return a different answer from one that fetched it before.</tspan>
+      </text>
+      <path d="M69 744H587" stroke="#a7a493"/>
+      <text x="69" y="767" font-size="14" font-style="italic">Networks: A Field Guide</text>
+      <text x="587" y="767" text-anchor="end" font-size="15">86</text>
+    </g>
+  </g>
+</svg>
