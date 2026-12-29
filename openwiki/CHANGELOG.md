@@ -134,3 +134,7 @@ Append chronologically. Do not rewrite an earlier decision when it changes; add 
 ## 2026-12-29 — Contributor onboarding and branch cleanup
 
 The [contributor guide](../CONTRIBUTING.md) now covers non-code help, focused verification and responsibility for AI-assisted work. Every PR requires a human-written summary and disclosure of any AI assistance. GitHub’s `delete_branch_on_merge` setting was enabled and confirmed by API; it does not remove contributors’ local branches or branches in forks.
+
+## 2026-12-29 — Community support and preview checks
+
+GitHub now routes questions and examples to Discussions and accepts private vulnerability reports. The [support guide](../SUPPORT.md) distinguishes those paths from public bugs. The [verification runbook](operations/verification.md#pull-request-checks-and-preview-drafts) separates hosted checks and versioned draft archives from physical device evidence and publication. The root changelog is for readers; this log retains engineering decisions.

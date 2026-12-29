@@ -75,6 +75,14 @@ From the repository root, run [`sh scripts/test-commits.sh`](../../scripts/test-
 
 The `.github/workflows/commits.yml` workflow is designed to report **Conventional Commits** on PRs to `main`, validating the title and every introduced commit using trusted base-branch code with read-only permissions and without executing contributor code. Observe it on a PR first, including title edits and force-pushes. Only then should a maintainer manually require PRs and the **Conventional Commits** check on `main`, preserve unrelated protections, and use rebase merging without requiring a second reviewer. Verify direct pushes are blocked. To roll back, remove the requirement before removing the workflow. This guide does not confirm live enforcement.
 
+## Pull request checks and preview drafts
+
+[Verify](../../.github/workflows/checks.yml) checks local Markdown links and fragments, commit hooks, Node 22 adapters, the Rust workspace on macOS, native Mac restoration, preview packaging and Android instrumentation on an API 35 emulator. It does not verify physical pairing, release signing or external links. Review weekly Dependabot PRs like other changes; do not auto-merge dependency updates.
+
+Only after the checks pass and a maintainer authorizes a version, tag the reviewed `main` tip as `vMAJOR.MINOR.PATCH`. Run [Draft preview](../../.github/workflows/release.yml) manually on `main` with that existing tag. A mismatch stops the build. The [packager](../../scripts/package-preview.sh) makes a source archive and a Mac CLI archive for the runner architecture. No app or verification APK is distributed.
+
+Before publishing separately, review the generated notes against the [user changelog](../../CHANGELOG.md), check redistribution terms and verify both archives with `shasum -a 256 -c SHA256SUMS` in the download directory. Checksums detect corruption, not authenticity. If verification fails, discard the draft and investigate; never replace published assets silently.
+
 ## Diagnose before resetting
 
 | Symptom | First action |
