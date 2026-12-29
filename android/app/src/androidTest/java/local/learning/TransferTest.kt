@@ -15,6 +15,17 @@ import uniffi.learning_bridge.Store
 class TransferTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun enrollmentPreviewRejectsLinksAndIncompleteCodes() {
+        val code = JSONObject().put("endpoint", "https://192.0.2.1:443")
+            .put("library_id", "01944160-0000-7000-8000-000000000009")
+            .put("pin", "0".repeat(64)).put("token", "private")
+        assertEquals("https://192.0.2.1:443", enrollmentAddress(code.toString()))
+        assertNull(enrollmentAddress("https://example.org"))
+        assertNull(enrollmentAddress(JSONObject(code.toString()).put("endpoint", "https://example.org").toString()))
+        code.remove("token")
+        assertNull(enrollmentAddress(code.toString()))
+    }
+
     @Test fun independentSyncOutcomes() = runBlocking {
         val peer = Peer("https://localhost:443", "01944160-0000-7000-8000-000000000009", "0".repeat(64), "test")
         val root = File(context.cacheDir, "sync-${java.util.UUID.randomUUID()}")
@@ -27,6 +38,10 @@ class TransferTest {
                     throw IOException()
                 }
                 assertEquals(SyncOutcome(Delivery.COMPLETE, 0, Refresh.FAILED), failed)
+                val unreachable = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) {
+                    throw java.net.ConnectException()
+                }
+                assertEquals(Refresh.UNREACHABLE, unreachable.refresh)
                 val committed = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) {
                     Refresh.CLEANUP_PENDING
                 }
@@ -80,6 +95,28 @@ class TransferTest {
         }
     }
 
+    @Test fun nativeReadConsent() {
+        val args = InstrumentationRegistry.getArguments()
+        val mode = args.getString("nativeConsent")
+        org.junit.Assume.assumeTrue(mode == "allowed" || mode == "withdrawn")
+        check(context.packageName == "local.learning.verification")
+        val capture = requireNotNull(args.getString("capture"))
+        val peer = requireNotNull(PairDevice.load(context))
+        val query = JSONObject().put("operation", "read")
+            .put("arguments", JSONObject().put("id", capture)).toString()
+        runBlocking {
+            val snapshot = LibraryMirror.query(context, query)
+            val before = JSONObject(snapshot)
+            assertEquals(peer.libraryId, before.getString("library_id"))
+            assertEquals(capture, before.getJSONObject("result").getString("id"))
+            assertTrue(before.getJSONObject("result").getJSONObject("metadata").getString("comment").isNotBlank())
+            val outcome = TransferWorker.syncNow(context)
+            assertEquals(Delivery.COMPLETE, outcome.delivery)
+            assertEquals(if (mode == "allowed") Refresh.UPDATED else Refresh.DENIED, outcome.refresh)
+            assertEquals(snapshot, LibraryMirror.query(context, query))
+        }
+    }
+
     @Test fun pairedTransfer() {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("hardware") == "true")
         check(context.packageName == "local.learning.verification")
@@ -105,6 +142,7 @@ class TransferTest {
             val wrong = JSONObject(details).put("pin", "0".repeat(64)).toString()
             assertTrue(runCatching { PairDevice.pair(context, wrong, origin) }.isFailure)
             val peer = PairDevice.pair(context, details, origin)
+            runBlocking { assertEquals(Refresh.DENIED, LibraryMirror.refresh(context, peer)) }
             Store.open(root.path).use { store ->
                 store.assignDestination(id, peer.libraryId)
                 assertTrue(store.claimTransfer(id, peer.libraryId, false))

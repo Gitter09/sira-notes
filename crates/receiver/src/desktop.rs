@@ -21,6 +21,7 @@ pub struct Status {
     pub endpoint: String,
     pub enrollment: Option<String>,
     pub request: Option<PairingRequest>,
+    pub phones: Vec<crate::Phone>,
     pub message: Option<String>,
     pub error: Option<String>,
 }
@@ -34,9 +35,10 @@ struct State {
 
 type Shared = Arc<Mutex<State>>;
 
-/// A capture-only listener. Dropping the handle stops it and releases the library lock.
+/// Upload-only until a paired phone receives explicit, run-scoped read access.
 pub struct DesktopReceiver {
     state: Shared,
+    phones: crate::Phones,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -80,6 +82,7 @@ impl DesktopReceiver {
                 enrollment: receiver.enrollment(&endpoint),
                 endpoint,
                 request: None,
+                phones: Vec::new(),
                 message: (!advertised)
                     .then(|| "Bonjour unavailable; use the displayed address to connect.".into()),
                 error: None,
@@ -89,6 +92,7 @@ impl DesktopReceiver {
             decision: None,
         }));
         let shared = Arc::clone(&state);
+        let phones = Arc::clone(&receiver.phones);
         let worker = thread::Builder::new()
             .name("sira-receiver".into())
             .spawn(move || {
@@ -108,6 +112,7 @@ impl DesktopReceiver {
             })?;
         Ok(Self {
             state,
+            phones,
             worker: Mutex::new(Some(worker)),
         })
     }
@@ -118,7 +123,27 @@ impl DesktopReceiver {
             state.status.message =
                 Some("Pairing code expired. Restart receiving to show a new code.".into());
         }
-        state.status.clone()
+        let mut status = state.status.clone();
+        if status.running {
+            status.phones = self.phones.lock().unwrap().clone();
+        }
+        status
+    }
+
+    pub fn set_reading(&self, id: &str, allow: bool) -> Result<()> {
+        let state = self.state.lock().unwrap();
+        ensure!(state.status.running, "Receiving has stopped.");
+        let mut phones = self.phones.lock().unwrap();
+        ensure!(
+            !allow || !phones.iter().any(|p| p.reading && p.id != id),
+            "End library access on the other phone first."
+        );
+        let phone = phones
+            .iter_mut()
+            .find(|p| p.id == id)
+            .context("Pairing changed. Verify the phone again.")?;
+        phone.reading = allow;
+        Ok(())
     }
 
     pub fn decide(&self, origin: &str, approve: bool) -> Result<()> {
@@ -245,6 +270,50 @@ fn confirm(shared: &Shared, origin: &str, fingerprint: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_require_a_current_phone_and_end_with_the_session() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("library");
+        let library = kernel::Library::init(&path)?.id()?;
+        let start = || -> Result<DesktopReceiver> {
+            let (lock, _) = persistent_account(&path, &library)?;
+            let mut identity = Identity::generate()?;
+            for (origin, revoked) in [("one", false), ("two", false), ("revoked", true)] {
+                identity.grants.push(crate::pairing::Grant {
+                    origin: origin.into(),
+                    pin: format!("pin-{origin}"),
+                    library: library.clone(),
+                    revoked,
+                });
+            }
+            let receiver = Receiver::new(&path, identity, None, true)?;
+            let deadline = receiver.challenge.as_ref().unwrap().deadline();
+            DesktopReceiver::spawn(
+                TcpListener::bind("127.0.0.1:0")?,
+                receiver,
+                None,
+                deadline,
+                lock,
+            )
+        };
+        let session = start()?;
+        let phones = session.status().phones;
+        assert_eq!(phones.len(), 2);
+        assert!(phones.iter().all(|p| !p.reading));
+        session.set_reading(&phones[0].id, true)?;
+        assert!(session.status().phones[0].reading);
+        assert!(session.set_reading(&phones[1].id, true).is_err());
+        session.set_reading(&phones[0].id, false)?;
+        assert!(session.status().phones.iter().all(|p| !p.reading));
+        session.set_reading(&phones[1].id, true)?;
+        session.stop();
+        assert!(session.set_reading(&phones[0].id, true).is_err());
+        let restarted = start()?;
+        assert!(restarted.set_reading(&phones[1].id, true).is_err());
+        assert!(restarted.status().phones.iter().all(|p| !p.reading));
+        Ok(())
+    }
 
     #[test]
     fn stopping_interrupts_a_stalled_tls_handshake_and_releases_the_lock() -> Result<()> {

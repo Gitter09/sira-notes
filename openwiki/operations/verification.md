@@ -43,6 +43,20 @@ npm --prefix adapters run typecheck
 
 The concurrent edit case expects one conflict. The storage case sets a page limit on a temporary database, reopens the old mirror and retries. Neither requires filling your disk or interrupting a real transfer. For direct Wi-Fi, follow the [device runbook](devices.md); ordinary Rust tests skip that hardware case.
 
+## Native consent and review
+
+Run `cargo test --locked -p receiver --lib --test mirror` and the [isolated transfer check](devices.md). With a separate physical verification phone, save a synthetic photo and audio capture while the Mac is off. Pair through the Mac Devices sheet. Verify uploads work while reads are denied, then match the fingerprint, allow reads, sync and open an attachment. End access: a new download must be denied, and cached text must still open. Restart receiving and check access stays off.
+
+For an already paired verification APK with a refreshed synthetic capture, run this once with `MODE=allowed` and once with `MODE=withdrawn` after **End Library Access**, leaving the receiver on. Set `CAPTURE` to the synthetic capture ID. The test reads the offline copy before and after manual refresh; no Library UI is required.
+
+```sh
+adb shell am instrument -w -e class local.learning.TransferTest#nativeReadConsent \
+  -e nativeConsent "$MODE" -e capture "$CAPTURE" \
+  local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+In a disposable Mac Inbox, select a capture, open Write Note and edit the draft. Trigger several Inbox refreshes from another window. The draft should remain unchanged; dismissing should reload once. Make the disposable library unavailable for one refresh, then restore it. Expect the previous rows and selection alongside an error, then a successful retry.
+
 ## Native Mac checks
 
 On macOS with the Xcode command-line tools, rustup and Perl, build from the repository root:

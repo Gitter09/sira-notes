@@ -11,9 +11,32 @@ use std::{
     io::{self, BufRead, BufReader, IsTerminal, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket},
     path::Path,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct Phone {
+    pub id: String,
+    pub origin: String,
+    pub fingerprint: String,
+    pub reading: bool,
+}
+
+impl Phone {
+    fn paired(grant: &Grant) -> Self {
+        Self {
+            // Re-pairing invalidates pending UI actions even for the same certificate.
+            id: Uuid::new_v4().to_string(),
+            origin: grant.origin.clone(),
+            fingerprint: grant.pin.clone(),
+            reading: false,
+        }
+    }
+}
+
+type Phones = Arc<Mutex<Vec<Phone>>>;
 
 pub struct Receiver {
     acceptor: SslAcceptor,
@@ -21,7 +44,7 @@ pub struct Receiver {
     account: Option<String>,
     library: String,
     challenge: Option<Challenge>,
-    mirror: Option<Grant>,
+    phones: Phones,
     delivery: Delivery,
 }
 impl Receiver {
@@ -32,26 +55,40 @@ impl Receiver {
         pair: bool,
     ) -> Result<Self> {
         let store = kernel::Library::open(path)?;
+        let library = store.id()?;
+        let phones = identity
+            .grants
+            .iter()
+            .filter(|g| g.allows(&g.origin, &g.pin, &library))
+            .map(Phone::paired)
+            .collect();
         Ok(Self {
             acceptor: identity.acceptor()?,
             identity,
             account,
-            library: store.id()?,
+            library,
             challenge: pair.then(|| Challenge::new(Instant::now())),
-            mirror: None,
+            phones: Arc::new(Mutex::new(phones)),
             delivery: Delivery::new(store, path.to_owned())?,
         })
     }
     /// Allow mirror reads from an existing pairing for this receiver instance only.
     pub fn enable_mirror(&mut self, origin: &str) -> Result<()> {
-        let grant = self
-            .identity
-            .grants
+        let mut phones = self.phones.lock().unwrap();
+        let index = phones
             .iter()
-            .find(|g| g.allows(origin, &g.pin, &self.library))
+            .position(|p| p.origin == origin)
             .context("mirror requires an active pairing for this library")?;
-        self.mirror = Some(grant.clone());
+        for (i, phone) in phones.iter_mut().enumerate() {
+            phone.reading = i == index;
+        }
         Ok(())
+    }
+
+    pub fn disable_mirror(&mut self) {
+        for phone in self.phones.lock().unwrap().iter_mut() {
+            phone.reading = false;
+        }
     }
     pub fn enrollment(&self, endpoint: &str) -> Option<String> {
         self.challenge.as_ref().map(|c|json!({"endpoint":endpoint,"library_id":self.library,"token":c.token,"pin":self.identity.pin()}).to_string())
@@ -113,15 +150,16 @@ impl Receiver {
         let path = req.path.unwrap();
         let mirror = path == "/v1/mirror" || path.starts_with("/v1/mirror/assets/");
         let response = if mirror {
-            let allowed = self.mirror.as_ref().is_some_and(|grant| {
-                library == Some(self.library.as_str())
-                    && grant.allows(&grant.origin, &pin, &self.library)
-                    && self
-                        .identity
-                        .grants
-                        .iter()
-                        .any(|active| active.allows(&grant.origin, &pin, &self.library))
-            });
+            let allowed = library == Some(self.library.as_str())
+                && self.phones.lock().unwrap().iter().any(|phone| {
+                    phone.reading
+                        && phone.fingerprint == pin
+                        && self
+                            .identity
+                            .grants
+                            .iter()
+                            .any(|active| active.allows(&phone.origin, &pin, &self.library))
+                });
             if allowed {
                 self.delivery
                     .mirror(method, path, length, &mut input.take(length.unwrap_or(0)))
@@ -238,13 +276,9 @@ impl Receiver {
             return Err(503);
         }
         // Even re-enrollment with the same leaf replaces the pairing.
-        if self
-            .mirror
-            .as_ref()
-            .is_some_and(|g| g.origin == origin || g.pin == pin)
-        {
-            self.mirror = None;
-        }
+        let mut phones = self.phones.lock().unwrap();
+        phones.retain(|p| p.origin != origin && p.fingerprint != pin);
+        phones.push(Phone::paired(self.identity.grants.last().unwrap()));
         Ok(json!({"library_id":self.library,"origin_device":origin}))
     }
 }

@@ -15,7 +15,7 @@ Run `scripts/build-mac.sh` to generate and exercise Swift bindings in `target/ma
 
 `Store.query` on Mac and `LibraryMirror.query` on Android accept the same request, for example `{"operation":"search","arguments":{"text":"old address"}}`. Read operations are `status`, `read`, `history`, `search`, `resolve`, `connections`. The reply includes `api_version`, `library_id`, `sequence` and `result` from one snapshot. Use `{"operation":"status"}` on resume to detect changes. Android's sequence is the last committed Mac projection, not the local capture queue. Use `Store.mutate` on Mac with `create`, `update`, `capture` or `relate` and the same write request as the CLI.
 
-Pair normally for uploads. To share the entire visible text library, stop the receiver and restart with the **paired phone origin UUID** shown during pairing:
+Pair normally for uploads. To share the entire visible text library, match the phone ID and fingerprint in Android **Sync**, then choose **Inbox → Devices → Allow Library Access** on the Mac. For the CLI instead, stop the receiver and restart with the **paired phone origin UUID** shown during pairing:
 
 ```sh
 knowledge --library "$LIB" receive --mirror "$ORIGIN"

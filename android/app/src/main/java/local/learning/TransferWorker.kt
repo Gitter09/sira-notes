@@ -17,7 +17,7 @@ import org.json.JSONObject
 import uniffi.learning_bridge.Store
 
 internal enum class Delivery { COMPLETE, ATTENTION, RETRY, IDENTITY, CHANGED, UNPAIRED }
-enum class Refresh { SKIPPED, UPDATED, CLEANUP_PENDING, PUBLICATION_UNCONFIRMED, REBUILD_REQUIRED, DENIED, FAILED }
+enum class Refresh { SKIPPED, UPDATED, CLEANUP_PENDING, PUBLICATION_UNCONFIRMED, REBUILD_REQUIRED, DENIED, UNREACHABLE, FAILED }
 internal data class SyncOutcome(val delivery: Delivery, val delivered: Int = 0, val refresh: Refresh = Refresh.SKIPPED)
 
 class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -99,6 +99,10 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 refresh()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: java.net.ConnectException) {
+                Refresh.UNREACHABLE
+            } catch (_: java.net.SocketTimeoutException) {
+                Refresh.UNREACHABLE
             } catch (_: Exception) {
                 Refresh.FAILED
             }

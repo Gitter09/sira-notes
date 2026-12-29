@@ -56,7 +56,9 @@ Edits journal a draft under `editor-state` before debounced autosave. A single s
 
 ## Inbox and focus
 
-Inbox selects an existing Inbox pane in the current window or opens a workspace tab there. It uses the same split, move and restore model as other pane kinds. The window receives an Inbox factory at initialization, hosts the SwiftUI view, and caches it by content-tab UUID while that tab belongs to the window. Refresh sends `.refreshInbox`; the view reloads unless it is composing, receiving or already loading. Processing can create a linked note or append to an existing one. It flushes pending edits before writing and will not overwrite a destination session that became dirty during the write. If the write succeeded but reloading failed, the sheet retries the reload, not the mutation. Opening the processed note adds an editor tab in the Inbox's owning window.
+Inbox selects an existing Inbox pane in the current window or opens a workspace tab there. It uses the same split, move and restore model as other pane kinds. The window receives an Inbox factory at initialization, hosts the SwiftUI view, and caches it by content-tab UUID while that tab belongs to the window. Refresh requests during a load or an open sheet collapse into one deferred reload. A failed read preserves the last successful rows, selection, archive mode and pagination. The note sheet holds its capture independently of the queue.
+
+Processing can create a linked note or append to an existing one. It flushes pending edits before writing and will not overwrite a destination session that became dirty during the write. If the write succeeded but reloading failed, the sheet retries the reload, not the mutation. Opening the processed note adds an editor tab in the Inbox's owning window.
 
 Clicking a pane makes it active, including when the click lands inside hosted Inbox content. Pane navigation also changes the active leaf; the window updates the focus indicator and routes first-responder focus to the editor, tool or Inbox. Focus Pane temporarily displays only the active leaf without removing the splits from the saved layout.
 

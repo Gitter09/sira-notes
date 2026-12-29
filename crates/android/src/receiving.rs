@@ -13,11 +13,20 @@ pub struct ReceivingPairingRequest {
 }
 
 #[derive(uniffi::Record)]
+pub struct ReceivingPhone {
+    pub id: String,
+    pub origin: String,
+    pub fingerprint: String,
+    pub reading: bool,
+}
+
+#[derive(uniffi::Record)]
 pub struct ReceivingStatus {
     pub running: bool,
     pub endpoint: String,
     pub enrollment: Option<String>,
     pub request: Option<ReceivingPairingRequest>,
+    pub phones: Vec<ReceivingPhone>,
     pub message: Option<String>,
     pub error: Option<String>,
 }
@@ -48,6 +57,16 @@ pub fn receiving_status(session: Arc<ReceivingSession>) -> ReceivingStatus {
             origin: request.origin,
             fingerprint: request.fingerprint,
         }),
+        phones: status
+            .phones
+            .into_iter()
+            .map(|p| ReceivingPhone {
+                id: p.id,
+                origin: p.origin,
+                fingerprint: p.fingerprint,
+                reading: p.reading,
+            })
+            .collect(),
         message: status.message,
         error: status.error,
     }
@@ -62,6 +81,20 @@ pub fn decide_receiving_pairing(
     session
         .0
         .decide(&origin, approve)
+        .map_err(|error| ReceivingError::Receiver {
+            message: error.to_string(),
+        })
+}
+
+#[uniffi::export]
+pub fn set_receiving_access(
+    session: Arc<ReceivingSession>,
+    id: String,
+    allow: bool,
+) -> Result<(), ReceivingError> {
+    session
+        .0
+        .set_reading(&id, allow)
         .map_err(|error| ReceivingError::Receiver {
             message: error.to_string(),
         })

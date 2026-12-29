@@ -166,3 +166,11 @@ Removed repeated scans during reference checks and alias indexing. The [local 10
 ## 2026-12-29 — Incremental document refresh
 
 A known checkpoint can now refresh ordinary text, reference and title edits without rescanning the library. [Measured host results](project/status-and-evidence.md#incremental-document-edits) show faster edits but slower restart recovery. Full comparison remains the recovery path for older clients and changes affecting structure or visibility. Checked inventory parity, failed commits, replay, migration, batch boundaries and authorization over loopback TLS. No physical device timing.
+
+## 2026-12-30 — Separate library consent in Devices
+
+[Devices](operations/devices.md) can grant or end library reads for one verified phone without changing upload approval. Android Sync displays the phone ID and certificate fingerprint. Inbox keeps the previous page after a failed read and defers refresh during review. The Android 17 emulator replayed a synthetic photo and recording over adb reverse: one Mac item after backup and restore. The harness approved reads automatically after verifying denial. Native Mac sheet approval on physical hardware and an open draft during a refresh burst still need direct verification.
+
+## 2026-12-30 — In-app pairing and physical consent checks
+
+Android now scans a Mac enrollment offline with bundled ZXing, keeps the current orientation and previews the address before confirmation. Paste remains optional. Physical Android 17 direct Wi-Fi replay restored one capture with both media files. The native scan and authorized refresh succeeded. With the receiver still running, ending reads denied the next refresh without losing the cached capture. A Mac draft survived three refresh shortcuts. The first reported refresh failure was not reproduced; these checks cover the query API, not a Library screen.
