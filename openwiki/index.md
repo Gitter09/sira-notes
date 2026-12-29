@@ -16,7 +16,7 @@ The source preview offers a sample-only Mac workspace, Android offline capture w
 
 - **Use the Mac preview:** [Build and launch](quickstart.md#try-the-native-mac-workspace) · [Commands and shortcuts](../docs/frontend.md) · [Review a capture](../docs/frontend.md#capture-review)
 - **Use Android:** [Build, capture and pair](operations/devices.md)
-- **Change Sira:** [Contributor setup](quickstart.md#contribute) · [Checks by subsystem](operations/verification.md) · [Design guide](../docs/design-guide.md)
+- **Change Sira:** [Contributor setup](quickstart.md#contribute) · [Checks by subsystem](operations/verification.md) · [Design guide](../docs/design-guide.md) · [Brand assets](../docs/brand-guidelines.md)
 - **Understand a decision:** [Changelog](CHANGELOG.md) · [Learnings and regression checks](LEARNINGS.md) · [Product brief](../PRODUCT.md)
 
 ## Architecture

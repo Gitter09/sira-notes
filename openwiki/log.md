@@ -25,3 +25,7 @@ Linked the [quickstart](quickstart.md#contribute) to guidance on first contribut
 ## 2026-12-29 — Community and release guidance
 
 Added support and security routes to the [index](index.md) and documented [PR checks and draft review](operations/verification.md#pull-request-checks-and-preview-drafts).
+
+## 2026-12-30 — Brand assets
+
+Linked the [identity guide](../docs/brand-guidelines.md) from the index and documented where to use each preview image.

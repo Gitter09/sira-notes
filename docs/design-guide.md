@@ -1,6 +1,6 @@
 # Sira design guide
 
-**Working draft.** Use the [prototype](../prototype/index.html) as a visual reference, not a pixel specification. [Architecture](architecture.md) · [Frontend behaviour](frontend.md)
+**Working draft.** Use the [prototype](../prototype/index.html) as a visual reference, not a pixel specification. [Brand guidelines](brand-guidelines.md) · [Architecture](architecture.md) · [Frontend behaviour](frontend.md)
 
 ## Start with the material
 
