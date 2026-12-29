@@ -146,3 +146,7 @@ The [brand guide](../docs/brand-guidelines.md) separates the mark-led share card
 ## 2026-12-30 — Dependency review cadence
 
 Fourteen version-update branches competed for review. [Limit concurrent version updates](operations/verification.md#pull-request-checks-and-preview-drafts) to one per ecosystem and group compatible releases monthly. GitHub confirmed automated security fixes were enabled and not paused. The limit is not a cleanup mechanism for existing PRs.
+
+## 2026-12-30 — CI runner setup and branch retention
+
+Keep checkout, Node and Android setup pinned to reviewed commits after Dependabot retired the grouped update. The adapter runtime remains Node 22. [Branch cleanup](operations/verification.md#pull-request-checks-and-preview-drafts) uses GitHub’s merge setting and Dependabot’s branch lifecycle, not a workflow with repository write access. The preview draft still requires a manual run.
