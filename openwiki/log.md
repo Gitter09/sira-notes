@@ -17,3 +17,7 @@ Updated the quickstart, native client reference, verification, repository map an
 ## 2026-12-29 — Public repository guide
 
 Separated the learning vision from the available source preview in the [index](index.md), kept the [quickstart](quickstart.md) as the README's setup destination, and documented per-clone hook setup and [commit policy verification](operations/verification.md#commit-policy). The required GitHub check remains a manual step after observing the workflow.
+
+## 2026-12-29 — Contribution guidance
+
+Linked the [quickstart](quickstart.md#contribute) to guidance on first contributions, AI-assisted changes and review evidence.

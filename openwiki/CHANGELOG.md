@@ -130,3 +130,7 @@ Append chronologically. Do not rewrite an earlier decision when it changes; add 
 **Decision.** Present Sira as a composable learning workspace, with the sketch–conversation–explanation workflow labeled as vision. Keep source-preview limits explicit and direct readers to the [quickstart](quickstart.md). Use Conventional Commits for new work without rewriting history.
 
 **Evidence and limits.** The [local regression check](../scripts/test-commits.sh) exercises Git hooks, titles and intermediate commits. The [verification runbook](operations/verification.md#commit-policy) covers GitHub activation separately: a passing local run does not prove remote protection.
+
+## 2026-12-29 — Contributor onboarding and branch cleanup
+
+The [contributor guide](../CONTRIBUTING.md) now covers non-code help, focused verification and responsibility for AI-assisted work. Every PR requires a human-written summary and disclosure of any AI assistance. GitHub’s `delete_branch_on_merge` setting was enabled and confirmed by API; it does not remove contributors’ local branches or branches in forks.
