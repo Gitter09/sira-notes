@@ -38,8 +38,10 @@ pub(crate) fn index_mirror_changes(db: &Connection) -> Result<()> {
 }
 
 fn project_search(db: &Connection, id: Option<&str>, changed_only: bool) -> Result<()> {
+    // Aggregate once per projection: live_aliases includes merged titles and its
+    // UNION would otherwise rescan the object table for every indexed row.
     macro_rules! projection {
-        ($filter:literal) => {
+        ($filter:literal, $aliases:literal) => {
             concat!(
                 "INSERT INTO search_fts(object_id,title,body,aliases)
                  SELECT o.id,
@@ -48,8 +50,10 @@ fn project_search(db: &Connection, id: Option<&str>, changed_only: bool) -> Resu
                         CASE WHEN c.id IS NOT NULL THEN concat_ws(' ',json_extract(c.metadata,'$.comment'),
                                                                      json_extract(c.metadata,'$.selector.quote'))
                              ELSE r.content END,
-                        (SELECT group_concat(spelling,' ' ORDER BY spelling) FROM live_aliases WHERE object_id=o.id)
+                        a.spellings
                  FROM objects o
+                 LEFT JOIN (SELECT object_id, group_concat(spelling,' ' ORDER BY spelling) AS spellings
+                            FROM live_aliases ", $aliases, " GROUP BY object_id) a ON a.object_id=o.id
                  LEFT JOIN captures c ON c.id=o.id AND o.kind='capture'
                  LEFT JOIN revisions r ON r.id=o.current_revision AND o.kind<>'capture'
                  WHERE o.trash_sequence IS NULL
@@ -65,10 +69,16 @@ fn project_search(db: &Connection, id: Option<&str>, changed_only: bool) -> Resu
     }
     match id {
         Some(id) => db
-            .prepare_cached(projection!(" AND o.id=?1"))?
+            .prepare_cached(projection!(" AND o.id=?1", "WHERE object_id=?1"))?
             .execute([id])?,
-        None if changed_only => db.execute(projection!(" AND o.id IN search_changes"), [])?,
-        None => db.execute(projection!(""), [])?,
+        None if changed_only => db.execute(
+            projection!(
+                " AND o.id IN search_changes",
+                "WHERE object_id IN search_changes"
+            ),
+            [],
+        )?,
+        None => db.execute(projection!("", ""), [])?,
     };
     Ok(())
 }

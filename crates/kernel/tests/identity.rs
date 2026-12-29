@@ -95,8 +95,21 @@ fn reviewed_identity_survives_export_and_undo_checks_changes() {
             .unwrap()["items"][0]["id"],
         b["id"]
     );
+    let mut mirror =
+        kernel::Mirror::open(&dir.path().join("mirror"), &restored.id().unwrap()).unwrap();
+    let mut feed = kernel::MirrorFeed::default();
+    let mut refresh = |source: &Library| {
+        let delta = feed.delta(source, &mirror.checkpoint().unwrap()).unwrap();
+        mirror.apply(&delta).unwrap();
+        mirror
+            .query(kernel::ClientQuery::Search(json!({"text":"Resolver"})))
+            .unwrap()
+            .result
+    };
+    assert_eq!(refresh(&restored)["items"][0]["id"], b["id"]);
     let undo = json!({"action":"undo_merge","id":a["id"],"merge_sequence":merged["sequence"]});
     change(&mut restored, undo.clone()).unwrap();
+    assert_eq!(refresh(&restored)["items"][0]["id"], a["id"]);
     assert_eq!(
         restored.operate("read", json!({"id":a["id"]})).unwrap()["id"],
         a["id"]

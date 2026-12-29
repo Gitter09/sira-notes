@@ -306,9 +306,10 @@ fn mirror_cost() {
             }
             result => result.unwrap(),
         };
+        let prepare = start.elapsed();
         assert_eq!(phone.apply(&delta).unwrap(), MirrorUpdate::Updated);
         eprintln!(
-            "{count} {phase}: {:?} request={sent} response={}",
+            "{count} {phase}: {:?} prepare={prepare:?} request={sent} response={}",
             start.elapsed(),
             delta.len()
         );

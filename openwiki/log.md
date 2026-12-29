@@ -43,3 +43,7 @@ Documented [separate delivery and refresh outcomes](architecture/sync.md) and wh
 ## 2026-12-29 — Offline mirror recovery
 
 Documented [offline upgrades and replacement](architecture/sync.md#offline-recovery), [native refresh outcomes](reference/clients.md), [host measurements](project/status-and-evidence.md#offline-mirror-measurements) and the difference between committing and cleaning up attachments.
+
+## 2026-12-29 — Mirror scalability
+
+Recorded [before and after measurements](project/status-and-evidence.md#after-indexing-the-mirror-and-grouping-search-aliases) and the [SQL growth regression check](LEARNINGS.md).
