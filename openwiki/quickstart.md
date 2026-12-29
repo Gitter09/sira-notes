@@ -60,4 +60,4 @@ For a permanent CLI library choose a private directory outside temporary storage
 
 Clone the repository and use the setup above for the Mac or CLI, or the [device runbook](operations/devices.md) for Android. Use synthetic data and run the [focused checks](operations/verification.md) for the area you touch.
 
-See [Contributing](../CONTRIBUTING.md) for commit examples, per-clone hook setup and pull request guidance.
+See [Contributing](../CONTRIBUTING.md) for first contributions, per-clone hooks and PR review. Write every PR summary yourself. Disclose [any AI assistance](../CONTRIBUTING.md#ai-assisted-contributions) in the PR description and explain what you independently verified.

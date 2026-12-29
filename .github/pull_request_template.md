@@ -1,6 +1,10 @@
-## What can a learner do now?
+## Human-written summary (required)
 
-<!-- Describe the workflow this changes and why. For maintenance work, explain what it improves. -->
+<!-- Write this yourself, without AI. What changed, why, and how does it help a learner or contributor? -->
+
+## AI assistance
+
+<!-- If you used AI, describe how it helped and what you independently verified. Otherwise write “None”. Never include private data, credentials or transcripts. -->
 
 ## How did you verify it?
 
