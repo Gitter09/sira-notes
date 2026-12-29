@@ -21,12 +21,18 @@ class TransferTest {
         try {
             DraftStore(context, root).close()
             Store.open(root.path).use { store ->
-                val empty = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) { false }
+                val empty = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) { Refresh.DENIED }
                 assertEquals(SyncOutcome(Delivery.COMPLETE, 0, Refresh.DENIED), empty)
                 val failed = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) {
                     throw IOException()
                 }
                 assertEquals(SyncOutcome(Delivery.COMPLETE, 0, Refresh.FAILED), failed)
+                val committed = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) {
+                    Refresh.CLEANUP_PENDING
+                }
+                assertTrue(committed.message().contains("Library refreshed"))
+                assertTrue(committed.message().contains("cleanup"))
+                assertFalse(committed.message().contains("failed"))
             }
             val id = DraftStore(context, root).use {
                 val draft = it.load().copy(comment = "Pending while reading")
@@ -35,7 +41,7 @@ class TransferTest {
             }
             Store.open(root.path).use { store ->
                 var retries = 0
-                val result = TransferWorker.runSync(store, peer, true, { peer }, { throw IOException() }, { retries++ }) { true }
+                val result = TransferWorker.runSync(store, peer, true, { peer }, { throw IOException() }, { retries++ }) { Refresh.UPDATED }
                 assertEquals(1, retries)
                 assertTrue(result.message().contains("Pending"))
                 assertTrue(result.message().contains("Library mirror refreshed"))
@@ -43,7 +49,7 @@ class TransferTest {
                 assertEquals(TransferStatus.PENDING, store.transferStatuses(listOf(id), peer.libraryId)[id])
                 val reset = TransferWorker.runSync(store, peer, true, { peer }, {
                     throw javax.net.ssl.SSLException("Connection reset")
-                }) { true }
+                }) { Refresh.UPDATED }
                 assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), reset)
                 val background = TransferWorker.runSync(store, peer, false, { peer }, { throw IOException() }) {
                     throw AssertionError("background read")

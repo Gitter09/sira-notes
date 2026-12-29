@@ -11,6 +11,7 @@ sources:
   - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L114
   - repo://android/app/src/main/java/local/learning/PairDevice.kt#L54-L89
   - repo://crates/kernel/tests/mirror.rs#L13-L102
+  - repo://crates/kernel/src/mirror.rs#L303-L466
   - repo://crates/receiver/tests/android.rs#L82-L106
   - repo://docs/knowledge.md#L17-L27
 ---
@@ -28,5 +29,11 @@ sources:
 After bootstrap, a checkpoint requests changed rows and removals. If the receiver no longer recognizes the checkpoint after restart or a lost reply, Android retries with a digest inventory. Limits are 32 MiB for the inventory and 64 MiB per delta, including bootstrap. Invalid or interrupted refreshes leave the previous snapshot readable.
 
 Attachments are fetched by digest on demand (up to 256 MiB) and verified before caching. Removals reach the phone on successful refresh. Forgetting or replacing a pairing removes the mirror and downloaded files, not phone originals. Stopping or revoking the receiver cannot erase data already on an offline phone.
+
+## Offline recovery
+
+The version 3 mirror upgrades to version 4 offline, rebuilding search in the migration transaction. Other incompatible versions need **Sync now** with a library read grant. The phone keeps the old files and publishes a separate copy only after checking identity, sequence, inventory, references and search. An interrupted replacement is not selected just because its files exist. Allow space for both copies. Don't delete the phone's capture queue to recover a mirror.
+
+“Library refreshed. Old downloads still need cleanup” means the new snapshot committed. Removed attachments are no longer available through the reader, but bytes may remain on disk. Opening the mirror retries cleanup. This is not a secure erase guarantee.
 
 See [native sync usage](../../docs/knowledge.md#native-clients-and-offline-reading).

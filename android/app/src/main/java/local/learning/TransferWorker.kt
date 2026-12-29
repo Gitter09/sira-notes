@@ -17,7 +17,7 @@ import org.json.JSONObject
 import uniffi.learning_bridge.Store
 
 internal enum class Delivery { COMPLETE, ATTENTION, RETRY, IDENTITY, CHANGED, UNPAIRED }
-internal enum class Refresh { SKIPPED, UPDATED, DENIED, FAILED }
+enum class Refresh { SKIPPED, UPDATED, CLEANUP_PENDING, PUBLICATION_UNCONFIRMED, REBUILD_REQUIRED, DENIED, FAILED }
 internal data class SyncOutcome(val delivery: Delivery, val delivered: Int = 0, val refresh: Refresh = Refresh.SKIPPED)
 
 class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -85,7 +85,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         internal suspend fun runSync(
             store: Store, peer: Peer, manual: Boolean, current: () -> Peer?,
-            send: suspend (String) -> String, retry: () -> Unit = {}, refresh: suspend () -> Boolean,
+            send: suspend (String) -> String, retry: () -> Unit = {}, refresh: suspend () -> Refresh,
         ): SyncOutcome {
             val outcome = lock.withLock {
                 invalidate()
@@ -96,7 +96,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (!manual || outcome.delivery == Delivery.IDENTITY || outcome.delivery == Delivery.CHANGED) return outcome
             if (outcome.delivery == Delivery.RETRY) retry()
             val result = try {
-                if (refresh()) Refresh.UPDATED else Refresh.DENIED
+                refresh()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -299,6 +300,36 @@ impl Library {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum MirrorUpdate {
+    Updated,
+    CleanupPending,
+    PublicationUnconfirmed,
+}
+
+// The original layout has no pointer. Only an authorized, validated replacement
+// publishes one. Never choose a directory just because it survived a crash.
+fn active_root(root: &Path) -> Result<PathBuf> {
+    if root.join("library.sqlite3").exists() {
+        return Err(mismatch());
+    }
+    match fs::read_to_string(root.join("current")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(root.to_owned()),
+        Err(e) => Err(e.into()),
+        Ok(name) => {
+            if !crate::capture::is_uuid_v7(&name) {
+                return Err(bad());
+            }
+            let path = root.join(name);
+            assets::require_dir(&path)?;
+            if !path.join("mirror.sqlite3").is_file() {
+                return Err(bad());
+            }
+            Ok(path)
+        }
+    }
+}
+
 /// Never a Library: no write API, delivery queue, or shared database filename.
 pub struct Mirror {
     db: Connection,
@@ -311,6 +342,8 @@ impl Mirror {
         }
         fs::create_dir_all(root)?;
         assets::require_dir(root)?;
+        let active = active_root(root)?;
+        let root = active.as_path();
         if root.join("library.sqlite3").exists()
             || (!root.join("mirror.sqlite3").exists()
                 && root.read_dir()?.next().transpose()?.is_some())
@@ -330,14 +363,32 @@ impl Mirror {
           CREATE TABLE cached(digest TEXT PRIMARY KEY) STRICT;
           CREATE TABLE checkpoint(singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL) STRICT;")?;
             tx.execute("INSERT INTO library VALUES (?,0)", [library])?;
-        } else if version != store::LATEST {
-            return Err(Error::Unsupported("mirror schema".into()));
         }
         if !tx
             .prepare("SELECT 1 FROM library WHERE id=?")?
             .exists([library])?
         {
             return Err(mismatch());
+        }
+        // v4 only appends projected tables and rebuilds the derived search index.
+        // Do not assume future library migrations also preserve mirror row IDs.
+        if version == 3 && store::LATEST == 4 {
+            store::apply_migrations(&tx, version)?;
+            if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+                return Err(bad());
+            }
+            let checkpoint: Option<String> = tx
+                .query_row("SELECT digest FROM checkpoint", [], |r| r.get(0))
+                .optional()?;
+            if let Some(key) = checkpoint
+                && key != fingerprint(&inventory(&tx)?)?
+            {
+                return Err(bad());
+            }
+        } else if version != 0 && version != store::LATEST {
+            return Err(Error::Unsupported(
+                "offline library needs an authorized refresh".into(),
+            ));
         }
         tx.commit()?;
         db.execute_batch("CREATE TEMP VIEW offline_revision_assets AS SELECT * FROM revision_assets JOIN cached USING(digest);
@@ -365,8 +416,69 @@ impl Mirror {
             db,
             root: root.to_owned(),
         };
-        mirror.prune()?;
+        // Metadata, not the presence of bytes, controls access. Retry on each open.
+        mirror.cleanup();
         Ok(mirror)
+    }
+
+    fn incompatible_sequence(root: &Path, library: &str) -> Result<i64> {
+        assets::require_dir(root)?;
+        let db = Connection::open_with_flags(
+            active_root(root)?.join("mirror.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        let version: usize = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version == 0 || version == store::LATEST || (version == 3 && store::LATEST == 4) {
+            return Err(mismatch());
+        }
+        db.query_row("SELECT seq FROM library WHERE id=?", [library], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or_else(mismatch)
+    }
+
+    pub fn replacement_inventory(root: &Path, library: &str) -> Result<Vec<u8>> {
+        Self::incompatible_sequence(root, library)?;
+        Ok(serde_json::to_vec(&Inventory {
+            format: FORMAT,
+            library: library.to_owned(),
+            sequence: 0,
+            hashes: BTreeSet::new(),
+        })?)
+    }
+
+    pub fn replace(root: &Path, library: &str, delta: &[u8]) -> Result<MirrorUpdate> {
+        let previous = Self::incompatible_sequence(root, library)?;
+        let name = uuid::Uuid::now_v7().to_string();
+        let stage = tempfile::Builder::new()
+            .prefix(&name)
+            .rand_bytes(0)
+            .tempdir_in(root)?;
+        let mut candidate = Self::open(stage.path(), library)?;
+        let update = candidate.apply(delta)?;
+        let status = candidate.query(ClientQuery::Status)?;
+        if status.library_id != library || status.sequence < previous {
+            return Err(mismatch());
+        }
+        candidate.query(ClientQuery::Search(serde_json::json!({"text":"probe"})))?;
+        drop(candidate);
+        File::open(stage.path())?.sync_all()?;
+        let mut pointer = tempfile::NamedTempFile::new_in(root)?;
+        pointer.write_all(name.as_bytes())?;
+        pointer.as_file().sync_all()?;
+        if Self::incompatible_sequence(root, library)? != previous {
+            return Err(mismatch());
+        }
+        let directory = File::open(root)?;
+        directory.sync_all()?;
+        pointer.persist(root.join("current")).map_err(|e| e.error)?;
+        let _published = stage.keep();
+        // Rename is visible already. An fsync failure cannot be reported as a rollback.
+        Ok(match directory.sync_all() {
+            Ok(()) => update,
+            Err(_) => MirrorUpdate::PublicationUnconfirmed,
+        })
     }
     pub fn query(&self, request: ClientQuery) -> Result<ClientReply> {
         request.execute(&self.db)
@@ -387,7 +499,7 @@ impl Mirror {
         let tx = self.db.unchecked_transaction()?;
         capped(serde_json::to_vec(&inventory(&tx)?)?, INVENTORY_LIMIT)
     }
-    pub fn apply(&mut self, bytes: &[u8]) -> Result<()> {
+    pub fn apply(&mut self, bytes: &[u8]) -> Result<MirrorUpdate> {
         if bytes.len() > DELTA_LIMIT {
             return Err(bad());
         }
@@ -405,7 +517,8 @@ impl Mirror {
                 .prepare("SELECT 1 FROM library,checkpoint WHERE id=? AND seq=? AND digest=?")?
                 .exists((&delta.library, delta.sequence, &delta.base))?
         {
-            return Ok(());
+            drop(tx);
+            return Ok(self.cleanup());
         }
         let current: Option<String> = tx
             .query_row("SELECT digest FROM checkpoint", [], |r| r.get(0))
@@ -486,7 +599,14 @@ impl Mirror {
             knowledge::index_mirror_changes(&tx)?;
         }
         tx.commit()?;
-        self.prune()
+        Ok(self.cleanup())
+    }
+
+    fn cleanup(&mut self) -> MirrorUpdate {
+        match self.prune() {
+            Ok(()) => MirrorUpdate::Updated,
+            Err(_) => MirrorUpdate::CleanupPending,
+        }
     }
     fn prune(&mut self) -> Result<()> {
         let tx = self

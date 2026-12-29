@@ -21,6 +21,32 @@ class BridgeTest {
     private val media = listOf("media/photo.png", "media/audio.wav")
 
     @Test
+    fun committedMirrorRemainsReadableUntilCleanupCanRetry() {
+        val root = File(instrumentation.targetContext.cacheDir, "mirror-${UUID.randomUUID()}")
+        val library = "01944160-0000-7000-8000-000000000009"
+        val stale = File(root, "assets/${"a".repeat(64)}")
+        try {
+            uniffi.learning_bridge.LibraryMirror.open(root.path, library).use { mirror ->
+                val key = MessageDigest.getInstance("SHA-256").digest(mirror.inventory())
+                    .joinToString("") { "%02x".format(it) }
+                val delta = """{"format":1,"library":"$library","sequence":0,"base":"$key","target":"$key","remove":[],"add":[]}"""
+                check(stale.mkdir())
+                assertEquals(uniffi.learning_bridge.MirrorCommit.CLEANUP_PENDING, mirror.applyDelta(delta.toByteArray()))
+            }
+            uniffi.learning_bridge.LibraryMirror.open(root.path, library).use { mirror ->
+                assertEquals(library, JSONObject(mirror.query("""{"operation":"status"}""")).getString("library_id"))
+            }
+            check(stale.delete())
+            stale.writeText("obsolete")
+            uniffi.learning_bridge.LibraryMirror.open(root.path, library).use {
+                assertTrue(!stale.exists())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun captureAndMediaSurviveReopening() = withLibrary { root, manifest ->
         val expected = JSONObject(manifest)
         val id = expected.getString("id")

@@ -35,6 +35,19 @@ In the later physical mirror check, the isolated verification app timed out unti
 
 **Native macOS, 2026-12-29.** Native interaction checks, workspace restoration, and code signing passed on the development Mac. The workspace exercise checks all four split directions (Right and Below in the editor, Left and Above in Inbox), mixed Inbox/editor panes, and closing, detaching and reopening a split Inbox tab. The native self-test uses synthetic data; its Inbox fixture checks creation and append through the bridge and saving subsequent edits. These are local checks, not a phone pairing run. See [how to repeat them](../operations/verification.md#native-mac-checks).
 
+## Offline mirror measurements
+
+On 2026-12-29, the [release-mode kernel workload](../../crates/kernel/tests/mirror.rs) ran both endpoints on the same arm64 Mac, one process per size. Each synthetic object was a short concept. Times cover request construction, delta generation and application, not fixture creation, TLS, UI or Android storage. Bytes are request / response bodies. Restart fallback includes the missed checkpoint and the full inventory request, not HTTP overhead. Peak RSS is `/usr/bin/time -l` for the whole process including setup.
+
+| Objects | Bootstrap | One title edit | Receiver restart, no new edits | Peak RSS |
+|---|---|---|---|---|
+| 1,000 | 127 ms · 86 / 503,052 B | 10.2 ms · 66 / 808 B | 8.2 ms · 269,226 / 248 B | 14,811,136 B |
+| 10,000 | 10,315 ms · 86 / 5,066,057 B | 137 ms · 66 / 813 B | 74.6 ms · 2,681,227 / 249 B | 55,164,928 B |
+
+Both sizes fit the existing caps. Bootstrap took about 81 times longer for ten times as many objects in these single runs. Profile indexing and insertion separately before choosing a protocol change. These are not predictions for mixed personal libraries. To repeat, build `cargo test --locked --release -p kernel --test mirror --no-run` and run its printed test executable with `MIRROR_SIZE=1000` or `MIRROR_SIZE=10000` and arguments `--exact mirror_cost --ignored --nocapture` under `/usr/bin/time -l`.
+
+Android 17 emulator instrumentation verified cleanup-pending results and reopening through generated Kotlin bindings. The physical pairing test was skipped. The Swift smoke client built and ran using `CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=true` for host build dependencies. Neither check simulated actual device power loss.
+
 ## Native Mac scope
 
 - **Phase 0 — Workspace and editor:** nested splits, multiple windows, independent pane selection and scroll positions, and shared document sessions with autosave, undo and failed-save recovery. Only single-block notes are editable; Vim is an experimental subset, and rich formatting stays in a local sidecar.

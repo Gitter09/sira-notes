@@ -154,3 +154,7 @@ Keep checkout, Node and Android setup pinned to reviewed commits after Dependabo
 ## 2026-12-29 — Independent Android sync results
 
 An upload failure no longer prevents an authorized manual library refresh. Inbox observes visible delivery states instead of polling each row. [Transfer cases](../android/app/src/androidTest/java/local/learning/TransferTest.kt) distinguish retry, denial and cancellation; the real receiver case requires separate device authorization. No schema or permission expansion.
+
+## 2026-12-29 — Offline mirror recovery
+
+Preserve readable snapshots through compatible upgrades and stage incompatible replacements only after an authorized response. A stale download that cannot be removed no longer makes a committed refresh look like a rollback. [Recovery checks](../crates/kernel/tests/mirror.rs) cover synthetic versions, interrupted publication, cleanup and transfer caps. These are not hardware power-loss tests.
