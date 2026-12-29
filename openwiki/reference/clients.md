@@ -9,17 +9,22 @@ sources:
   - repo://crates/android/src/lib.rs#L46-L148
   - repo://crates/android/src/lib.rs#L182-L275
   - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L96
-  - repo://scripts/build-mac.sh#L1-L14
+  - repo://scripts/build-mac.sh#L1-L27
   - repo://scripts/build-android.sh#L1-L20
-  - repo://crates/android/tests/DesktopClient.swift#L1-L27
+  - repo://crates/android/tests/DesktopClient.swift#L1-L40
+  - repo://crates/android/src/inbox.rs#L19-L67
+  - repo://crates/android/src/receiving.rs#L1-L73
+  - repo://mac/Library.swift#L10-L67
   - repo://docs/knowledge.md#L9-L37
 ---
 
 # Native client contracts
 
-[Wiki index](../index.md) · [Sync architecture](../architecture/sync.md) · [Device setup](../operations/devices.md)
+[Wiki index](../index.md) · [Mac workspace](../architecture/workspace.md) · [Sync architecture](../architecture/sync.md) · [Device setup](../operations/devices.md)
 
-**Swift (Mac).** `scripts/build-mac.sh` builds the Rust bridge with the `desktop` feature, generates Swift bindings in `target/mac-client/swift`, and runs a command-line smoke test. `Store.open` opens an existing library; `Store.init` creates one. Use `Store.query` for reads and `Store.mutate` for `create`, `update`, `capture` or `relate`. Mutations use CLI-style JSON: stable `client_id`, distinct `request_id` per action, and the same ID and payload for an uncertain retry. This is a native API and smoke test, not a desktop application.
+**Swift (Mac).** `scripts/build-mac.sh` builds the Rust bridge with the `desktop` feature, generates Swift bindings in `target/mac-client/swift`, runs a disposable-library command-line smoke test, and builds and ad-hoc signs `target/mac-client/Sira.app` for macOS 14 or later. The smoke test checks the bridge, not the app UI. `Store.open` opens an existing library; `Store.init` creates one. Use `Store.query` for reads and `Store.mutate` for `create`, `update`, `capture` or `relate`. Mutations use CLI-style JSON: stable `client_id`, distinct `request_id` per action, and the same ID and payload for an uncertain retry. The app's Swift `Library` actor wraps the Rust bridge; the current editor saves text changes only to single-block notes and supplies both block and note versions.
+
+**Mac Inbox and receiving.** `inboxPage` pages active or archived captures, `inboxMedia` resolves their local attachments, and `inboxArchive` toggles archival. `inboxProcess` creates a linked note or appends to an existing note, optionally associating a source, and returns the destination note ID. Separate macOS desktop bindings start and stop receiving, report receiver status, and allow the user to approve or reject pairing.
 
 **Kotlin (Android).** `Store` handles the phone's own captures, private staged files, Inbox and delivery receipts. `LibraryMirror.query(context, request)` reads the paired Mac projection locally without networking; `refresh` and `fetch` are separate suspend calls. The mirror does not expose library mutations. Keep storage and network work off the UI thread.
 

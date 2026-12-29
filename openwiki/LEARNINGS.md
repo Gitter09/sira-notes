@@ -1,0 +1,87 @@
+---
+type: guide
+title: Lessons from building Sira
+description: Failure mechanisms, decisions and practical regression checks from capture to recovery.
+status: active
+tags: [engineering, troubleshooting, decisions, verification]
+sources:
+  - repo://PRODUCT.md#L3-L13
+  - repo://docs/verification/android-mac.md#L5-L24
+  - repo://docs/database.md#L5-L17
+  - repo://docs/knowledge.md#L54-L68
+  - repo://crates/kernel/tests/recall.rs#L79-L130
+  - repo://crates/kernel/tests/foundation.rs#L179-L205
+  - repo://adapters/README.md#L3-L21
+  - repo://mac/App.swift#L252-L277
+  - repo://mac/App.swift#L300-L330
+  - repo://mac/Checks.swift#L363-L448
+  - repo://mac/PaneBar.swift#L379-L410
+  - repo://mac/Sessions.swift#L193-L352
+  - repo://mac/KnowledgeChecks.swift#L142-L205
+  - repo://scripts/build-mac.sh#L8-L27
+---
+
+# Lessons from building Sira
+
+[Wiki index](index.md) · [Chronology](CHANGELOG.md) · [Run the checks](operations/verification.md)
+
+Use this page to choose a check before editing. The changelog records when a lesson arose. This page records the failure to prevent. A suggested check is not a claim that hardware was tested.
+
+## Capture and review
+
+**Capture is the bottleneck.** A reader on a train may have a few seconds and no connection. Requiring a title, OCR, classification or a live Mac loses material before search can help. Save the original first. Try a photo without text, remove the picker source, force-stop and reopen offline. The bytes must still be available. A thumbnail alone proves nothing. [Device evidence](../docs/verification/android-mac.md)
+
+**Keep interpretation reversible.** A transcription can be wrong. Display the original beside the working copy; never overwrite a photo with OCR or turn an archive operation into deletion. After appending, edit and reopen the destination: a readable result that the single-block editor can no longer save is a regression. If the write succeeded and refresh failed, retry the read, not the append. [Inbox checks](../mac/KnowledgeChecks.swift)
+
+**Consent applies to the selected range.** Conversation branches can share a prefix. Review the exact messages and excerpt boundaries, not the whole log or all descendants. Preview after redaction. Cancellation must leave no object. Test with synthetic branches, not a personal transcript. Read-only MCP must not migrate a library as a side effect of opening it. [Adapters and MCP](reference/agents.md)
+
+## Identity, retrieval and recovery
+
+**A matching title is not an identity.** Rename a note and follow a backlink. The reference should still resolve. Compare a live link with a pinned revision after another edit. A video locator should still identify the moment even without playable media. Use the [old-address fixture](../crates/kernel/tests/recall.rs) to test the route from a remembered phrase to the evidence.
+
+**Location is not ownership.** Put one note on two boards, edit it and remove one placement. The surviving placement must reflect the edit and citations must survive. A drawn line does not assert a fact until the owner confirms promotion. The same distinction applies to closing a tab versus trashing a note. [Client operations](reference/clients.md)
+
+**Retry uncertain writes, not stale intentions.** If a response disappears, repeat the identical request with its original client and request IDs. A changed payload is a different action. If the revision is stale, preserve the draft and compare versions instead of blindly retrying with a new version. Restart a stale search cursor; pages from two snapshots cannot be combined reliably. [Knowledge API](reference/knowledge.md)
+
+**A readable export is not necessarily a backup.** Markdown is for people; use supported snapshots or lossless interchange for restoration. Restore into a fresh destination and inspect historical references, relations and media hashes, not just row counts. Test migration with old fixtures and verify the pre-upgrade copy. A rebuildable index cannot reconstruct missing originals. [Recovery runbook](operations/recovery.md)
+
+## Delivery and offline reading
+
+**A timeout is not proof that the receiver is down.** Android 17 denied LAN access while USB forwarding still worked. Check permission on the actual package, then route, listener and pairing. Test Wi-Fi without a reverse tunnel. Do not bypass pin validation. A fresh hotspot connection is not a roaming test. [Devices](operations/devices.md)
+
+**A missing acknowledgment is not a missing commit.** Drop the reply after the receiver commits. The phone should retry; the Mac should have one capture, not two. Confirm receipt identity and restore both assets. Keep “saved locally” distinct from “delivered.” [Delivery architecture](architecture/sync.md)
+
+**A paired phone is not automatically a library reader.** Upload success and an empty mirror can both be correct. Check the separate read grant and manual sync. Authorization covers more than the phone's own submissions. Revocation stops future access; it cannot remotely erase an offline copy. Never clear app storage casually: unsent originals live there too.
+
+**Measure the request as well as the response.** Returning one edited row still wastes bandwidth if the client uploads the whole inventory each time. Exercise bootstrap, a one-edit delta, receiver restart, lost response and fallback. Interrupt a refresh or simulate full storage: the previous snapshot must remain readable. A descriptor is not a downloaded asset. [Verification cases](operations/verification.md#choose-the-boundary)
+
+## Native Mac workspace
+
+**Share the document, not the view.** Two panes of the same note need shared text and undo but independent selection, scroll and navigation. Edit one, switch tabs, move a window, then restore. Do not store focus in the knowledge database or reuse rich text after the underlying plain text or revision changed. [Workspace persistence](architecture/workspace.md#shared-documents-and-recovery)
+
+**Test teardown through AppKit.** Removing a model node succeeded even when ⌘W crashed. TextKit cleanup during destruction was too late. Exercise the actual menu equivalent with a second editor and a second window, then let the run loop advance before checking the surviving responder. Also close a three-pane group one pane at a time and separately reopen a group closed with ×. [Keyboard exercise](../mac/App.swift)
+
+**A workspace tab owns the split tree.** A separate Inbox window or back-only replacement prevents comparing a capture with a note. Split Inbox, open a note beside it, detach and restore. In an older layout preserve the visible tree and promote background tabs. When two panes show the same title, use their positions to disambiguate the picker. [Layout migration](architecture/workspace.md#layout-migration-and-restore)
+
+**Make transient actions reversible.** Search should not allocate a tab before a result is chosen. Escape restores focus. A linked reader follows selection without taking focus; freezing it stops future updates. Toggle focus with the sidebar already hidden and restore the user's previous arrangement, not a default sidebar preference.
+
+**Keyboard labels are not executable proof.** A synthetic lowercase `d` with Shift selected the wrong split. The native menu and event need the shifted equivalent. Check physical placement for all four directions, not just the number of leaves. Route menus, pane-key hints, buttons and the palette through one action. [Native UI checks](../mac/Checks.swift)
+
+**Inspect neighboring states together.** Hovering an inactive tab next to the selected tab produced two touching rounded fills. Brighten only the label and icon; reserve the fill for selection. In a 30-point capsule a 22-point close circle leaves four points on each side. Inspect single, multiple and stacked tabs, fullscreen and windowed traffic lights, and the picker over busy text. The first transparent picker passed interaction checks but was unreadable. [Design guide](../docs/design-guide.md)
+
+## Building and maintaining the project
+
+**The deployment target is not the host OS.** Linking a macOS 27 Homebrew dylib into a macOS 14 target warned even on a newer Mac. Vendoring OpenSSL removes the runtime dependency. After the [native build](operations/verification.md#native-mac-checks), inspect the executable, not the developer's installed OpenSSL:
+
+```sh
+app=target/mac-client/Sira.app/Contents/MacOS/Sira
+otool -L "$app"
+vtool -show-build "$app"
+codesign --verify --strict target/mac-client/Sira.app
+```
+
+Expect no Homebrew `libssl` or `libcrypto` path and `minos 14.0`. This does not test launch on the oldest OS, notarization or distribution. A bundled dependency also needs a rebuild when its locked version changes.
+
+**Keep proof scoped.** Browser simulation validates a design, a Swift smoke client validates bindings, an isolated phone validates the path it actually used, and an app pairing sheet needs its own physical run. Report the environment and the untested step. Never upgrade a proposed test or audit estimate into a completed change. [Evidence ledger](project/status-and-evidence.md)
+
+**Preserve project identity during moves.** A folder rename can strand path-keyed conversation history. Use the host's project migration facility, close active writers first and verify the old conversations resume before removing the old location. Renaming the product does not justify changing package IDs, CLI names or library paths.

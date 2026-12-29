@@ -7,14 +7,37 @@ Suppose you remember asking why a computer still used the *old address*. In Sira
 ## What works today
 
 - **Android:** capture text, shared links, photos and audio offline. Send queued captures to a paired Mac. Optionally search a read-only copy of the Mac library and fetch attachments on demand.
-- **Mac:** use the `knowledge` CLI to review captures, write notes, connect evidence, search, back up and export. A Swift client exercises board persistence. There is no desktop GUI yet.
+- **Mac:** try the native Phase 3 sample workspace. Receive captures, review originals, create linked notes and search passages beside your work. Use the `knowledge` CLI for backup and export.
 - **Agents:** preview and save selected OMP or Pi exchanges. A read-only MCP server exposes saved knowledge, not active conversations.
 
 Sira is in development. Start with sample data. [Test results and limitations](openwiki/project/status-and-evidence.md) distinguish hardware checks from synthetic workloads.
 
 ## Try it on macOS
 
-Install the Xcode command-line tools, Rust via rustup and OpenSSL development files. The repository pins its Rust toolchain. From the repository root:
+Install the Xcode command-line tools, Rust via rustup and Perl. The repository pins its Rust toolchain. Cargo builds OpenSSL from source and links it statically into Sira. No Homebrew OpenSSL installation is required.
+
+### Native workspace (macOS 14 or later)
+
+From the repository root:
+
+```sh
+./scripts/build-mac.sh
+open target/mac-client/Sira.app
+```
+
+The build creates an ad hoc signed app. **⇧⌘I** opens [Inbox](docs/frontend.md#capture-review). Phase 3 keeps the existing sample library and edits in `~/Library/Application Support/Sira/Phase0`. To try a fresh disposable library, quit the app and launch it with a separate directory:
+
+```sh
+SIRA_HOME="$(mktemp -d)" target/mac-client/Sira.app/Contents/MacOS/Sira
+```
+
+Use **⌘K** for the command palette, **⌘P** or **⌘O** for note titles, and **⇧⌘L** for Library Search. In Library Search, press Return to read a result or **⌥Return** to read it beside the list. Use **⌥⌘L** to follow selections in a linked reader and **⌃⌘L** to freeze it. Open a specific revision from History to read the version that supported a claim. See [default shortcuts](docs/frontend.md#default-bindings).
+
+**Sample library only.** Never point `SIRA_HOME` at a real library. Native editing is limited to single-block notes. Vim mode is an experimental subset, not full Vim or Neovim. Rich-text formatting stays local to this workspace; the library stores plain note text.
+
+### Command-line library
+
+From the repository root:
 
 ```sh
 cargo build --locked -p knowledge
@@ -38,6 +61,7 @@ No cloud account is required. Keep libraries, backups and exports outside the ch
 | Task | Start here |
 | --- | --- |
 | Understand the codebase | [OpenWiki](openwiki/index.md) · [Repository map](openwiki/project/repository-map.md) |
+| Contribute or resume work | [Agent contract](AGENTS.md) · [Changelog](openwiki/CHANGELOG.md) · [Learnings](openwiki/LEARNINGS.md) |
 | Build Android and pair a device | [Device runbook](openwiki/operations/devices.md) |
 | Integrate Swift or Kotlin | [Native contracts](openwiki/reference/clients.md) · [CLI examples](docs/knowledge.md) |
 | Configure OMP, Pi or MCP | [Agent guide](openwiki/reference/agents.md) |

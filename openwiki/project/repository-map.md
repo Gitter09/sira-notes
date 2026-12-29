@@ -11,6 +11,15 @@ sources:
   - repo://crates/kernel/src/client.rs#L6-L54
   - repo://crates/android/tests/DesktopClient.swift#L3-L27
   - repo://adapters/README.md#L3-L21
+  - repo://mac/Window.swift#L1-L4
+  - repo://mac/Layout.swift#L198-L211
+  - repo://mac/Sessions.swift#L1-L23
+  - repo://mac/App.swift#L193-L249
+  - repo://mac/Inbox.swift#L58-L67
+  - repo://mac/Receiving.swift#L1-L17
+  - repo://crates/android/src/inbox.rs#L22-L60
+  - repo://crates/android/src/receiving.rs#L32-L71
+  - repo://scripts/build-mac.sh#L8-L27
 ---
 
 # Where to change the system
@@ -26,6 +35,18 @@ Start with the [product brief](../../PRODUCT.md): a reader should be able to sav
 | Show an offline attachment | [Android mirror](../../android/app/src/main/java/local/learning/LibraryMirror.kt) | A descriptor is not proof of a cached file. |
 | Change transfer authorization | [Receiver](../../crates/receiver/src/lib.rs) | An upload grant alone must not disclose library contents. |
 | Change an agent selection | [Adapter guide](../../adapters/README.md) | Host-specific selection belongs in the extension; saved identity belongs in Rust. |
+
+## Native Mac source map
+
+| Working on | Start here |
+| --- | --- |
+| Splits, tabs, and window restoration | [Layout model](../../mac/Layout.swift), [AppKit window](../../mac/Window.swift), [named workspaces](../../mac/Workspaces.swift) |
+| Editor and shared document state | [Editor](../../mac/Editor.swift), [sessions](../../mac/Sessions.swift), [Swift library client](../../mac/Library.swift) |
+| Commands and retrieval | [App dispatch](../../mac/App.swift), [commands](../../mac/Commands.swift), [retrieval](../../mac/Retrieval.swift), [reader](../../mac/Reader.swift) |
+| Inbox and pairing | [Inbox view](../../mac/Inbox.swift), [receiving sheet](../../mac/Receiving.swift), Rust [Inbox operations](../../crates/android/src/inbox.rs) and [receiver bridge](../../crates/android/src/receiving.rs) |
+| Packaging and local checks | [Mac build](../../scripts/build-mac.sh), [verification runbook](../operations/verification.md#native-mac-checks) |
+
+Swift owns presentation, focus and workspace state. Rust owns storage, queries, revisions, provenance and receiver authorization. The app calls Rust through UniFFI, not SQLite or a CLI subprocess.
 
 ## Why the directories look this way
 

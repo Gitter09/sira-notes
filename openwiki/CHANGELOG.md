@@ -1,0 +1,126 @@
+# Sira changelog
+
+[Wiki index](index.md) · [Learnings](LEARNINGS.md) · [Current evidence](project/status-and-evidence.md) · [Documentation log](log.md)
+
+Append chronologically. Do not rewrite an earlier decision when it changes; add the correction and update the current guide. The initial backfill covers five available project conversations, 26–29 December 2026, cross-checked against the eight founding commits, design records, implementation and test reports. Dates are work dates, not release tags. Historical checks below were reported at the time, not rerun for this backfill. No personal captures or transcripts are reproduced.
+
+## 2026-12-26 — From product research to a personal learning library
+
+**Discovery.** Initial local tooling and Heptabase research led to a narrower question: how should one idea connect to its original context and to several visual arrangements? Comparative research covered knowledge apps, SQLite, existing agent hosts and MCP. The goal became an independent learning workflow, not reproducing another application's UI or requiring its trial, accounts or storage. Research tools are not build dependencies.
+
+**Decision.** Start from deliberately selected reading, video, conversations and diagrams. Use existing agents rather than require a new chatbot. Choose SQLite and a Rust knowledge kernel. Keep identity independent of titles, folder structure and board position. The [kernel design](../docs/superpowers/specs/2026-12-26-knowledge-kernel-design.md) records the early proposal, not proof that every proposed interface shipped.
+
+**Course correction.** The limiting step was getting a thought into the library while away from the Mac, not querying an already populated graph. Move offline capture ahead of advanced retrieval. Keep interpretation optional at save time. See the [product brief](../PRODUCT.md).
+
+## 2026-12-27 — Local storage and Android capture
+
+**Change.** The [implementation plan](../docs/superpowers/plans/2026-12-27-personal-learning.md) led to a local Rust store and a native Kotlin/Compose capture client. Accept text, URLs, selected images and recordings with optional context. Use the system picker rather than a second camera or broad filesystem access. Preserve imported bytes independently of the source URI. Keep OCR separate from the original.
+
+**Evidence.** The [Android report](../docs/verification/android-mac.md) records 21 instrumentation cases on each of an Android 17 phone and emulator, a picker import that survived source removal and restart, and ten synthetic URL saves below five seconds. The timing excludes the chooser. The owner separately confirmed offline recording, capture and recovery. Synthetic media does not measure recognition quality.
+
+## 2026-12-27 — Authenticated Android-to-Mac delivery
+
+**Change.** A persistent outbox and a Mac receiver separated durable local save from acknowledged delivery. Pair a device explicitly, check the server pin, retry a lost receipt without duplicating the capture, and include media in backup and restore. Tests moved to a separate verification application so resetting a fixture cannot erase the personal Inbox.
+
+**Evidence.** USB forwarding, direct Wi-Fi and a fresh phone hotspot connection were exercised with synthetic photo and audio. The wrong pin was rejected. Dropping an acknowledgment and re-offering produced one Inbox item; both restored hashes matched. A LAN timeout on Android 17 required Local Network permission, not a protocol change. Network handoff and physical power loss were not tested. [Delivery report](../docs/verification/android-mac.md#android--mac-delivery)
+
+## 2026-12-27 — M4: connect originals, explanations and exchanges
+
+**Change.** Added nested note blocks, history, live references and pinned citations; source locations for text, time, pages and image regions; typed relationships, backlinks, evidence and reviewable suggestions. Added CLI operations, read-only MCP, reviewed OMP/Pi selection with preview, redaction and cancellation, lossless JSONL interchange and human-readable Markdown. The extensions were not globally enabled.
+
+**Evidence.** The milestone reported 117 Rust and nine adapter tests, TypeScript checks, formatting, Clippy, a release build and a synthetic OMP capture retrieved in Pi. Recovery included relationships. [Knowledge reference](reference/knowledge.md) · [Agent workflow](reference/agents.md) · [Recovery choices](operations/recovery.md)
+
+## 2026-12-27 — First simplification pass, applied
+
+**Decision.** Consolidate repeated CLI test drivers, fixtures and validation instead of adding indirection. The session reported all 13 recommendations applied, a net reduction of 267 lines and two direct dependencies. The reduced checks included 86 Rust and 16 Android tests, end-to-end transfer and media recovery. Counts across milestones are not directly comparable: overlapping checks were consolidated. This is distinct from the later read-only audit.
+
+## 2026-12-27 — M5: recall and identity
+
+**Change.** Added aliases and structured properties, duplicate review and identity resolution, bounded traversal and explainable passage retrieval. Keep stable references across renames and preserve the original evidence when merging. Update migration coverage to check the actual pre-upgrade backup rather than an obsolete version label.
+
+**Evidence.** In the [recall fixture](../crates/kernel/tests/recall.rs), searching for “old address” recovers the 18:42 video excerpt, an approved exchange and a renamed note. Follow incoming links to explain the match rather than trusting a title alone. [Kernel invariants](architecture/kernel.md)
+
+## 2026-12-27 — Foundation hardening and native clients
+
+**Decision.** Mac remains the editor of record. Android can search a local read-only projection, with permission separate from uploading. Both use the same Rust operations through UniFFI. Place a note on multiple boards without copying it. A line on a board is not a semantic relationship until deliberately promoted.
+
+**Change.** Large inventories made sending the full digest set on every refresh too expensive. Use checkpoint deltas with an inventory fallback, explicit removals and verified on-demand assets. Keep the prior mirror readable on failed refresh. The [client design](../docs/superpowers/specs/2026-12-27-client-foundation-design.md) and [sync guide](architecture/sync.md) explain the boundary.
+
+**Evidence.** Swift created and reopened a board placement. Tests exercised two placements sharing one edited note, placement removal without citation loss, concurrent edits and recovery. A generated local run reported a 1.32 s initial mirror, 47 ms single-edit refresh and 66-byte request / 805-byte response. First search page: 9.7 ms; median page: 37.9 ms; three-hop traversal: 23.1 ms. These exclude network and rendering and are not service targets. [Workload](../crates/kernel/tests/foundation.rs)
+
+## 2026-12-27 — Physical mirror round trip
+
+**Evidence.** After the emulator, an isolated Android 17 phone completed direct Wi-Fi enrollment, upload, lost-response replay, offline reading, attachment download, incremental refresh and restore. The later mirror run took 1.59 s without USB forwarding. This extended the earlier upload-only report; it did not exercise the future native Mac pairing sheet. [Evidence and limitations](project/status-and-evidence.md)
+
+## 2026-12-27 — Naming, licensing and initial history
+
+**Decision.** Adopt Sira and GPL-3.0-only. Retain library locations, Android package identity, pairing state and the `knowledge` executable. Introduce a source-linked OpenWiki and runnable example. The publication review reported checking 141 files for credentials and generated artifacts. Organize the initial history by independently understandable boundaries:
+
+| Commit | Scope |
+| --- | --- |
+| `544ef6a` | Product brief and license |
+| `53f64bb` | SQLite kernel and offline capture store |
+| `4e5add3` | Authenticated receiver and authorized mirrors |
+| `16ad9c3` | CLI and read-only MCP |
+| `381e667` | Shared Kotlin and Swift contracts |
+| `7340a25` | Android capture, pairing and offline reading |
+| `942da97` | Reviewed OMP and Pi capture |
+| `a12ed79` | README, quickstart and initial wiki |
+
+## 2026-12-29 — Project migration and publication
+
+**Change.** Renamed the research checkout to Sira with the project-aware OMP move rather than a filesystem-only rename. A live session with a parked worker blocked the first attempt. After closing it, both prior conversations migrated, the original conversation resumed and repository integrity was checked. The eight existing commits were pushed to `Gitter09/sira-notes` after approval. Later local UI milestones below are not asserted to be in that push.
+
+## 2026-12-29 — Six-screen product study
+
+**Decision.** Organize around capture, review, understanding, connection, writing and recall. Prototype Android capture, Inbox and offline reading alongside Mac workspace, Inbox processing and search. Keep the Android experience native and prioritize the Mac implementation first.
+
+**Evidence.** The [interactive prototype](../prototype/index.html) used browser-local state and simulated connectivity. The session exercised all six screens, layouts down to 320 px, and capture through linked note editing to phone retrieval. This was not a live Rust round trip or microphone test. The feasibility review chose composable native panes over a fixed set of destinations. [Design references](../docs/design-guide.md)
+
+## 2026-12-29 — Mac Phase 0 and the first close crash
+
+**Change.** Built the SwiftUI/AppKit feasibility app with nested splits, tabs, windows, restoration, commands and shared TextKit editing. Added rich text and an experimental Vim subset, undo, independent view positions, draft recovery, autosave and external edit protection. Keep automatic substitutions off by default. The sample workspace is separate from personal knowledge. Rich formatting stays local.
+
+**Correction.** Closing a second tab or window with ⌘W crashed during AppKit teardown. Disconnecting the layout manager while the editor was already being destroyed was too late. Cleanup moved earlier; native keyboard close and subsequent run-loop work became part of the [workspace exercise](../mac/App.swift). A model-only remove test would have missed it.
+
+## 2026-12-29 — Mac Phases 1 and 2
+
+**Phase 1.** Added the adaptive shell, named workspace save/open/rename/delete, pinned and reordered tabs, history, fuzzy commands and Quick Open, shortcut remapping with conflict checks, and system/light/dark appearance. Preserved the Phase 0 workspace rather than starting over.
+
+**Phase 2.** Added Rust-backed writing and retrieval, passage search, connections, sources, revision history and linked or frozen readers. A reader can follow a selection without taking editor focus. The toolbar and sidebar frame the inset workspace. Search presentation and tab ownership changed again below. [Frontend guide](../docs/frontend.md)
+
+## 2026-12-29 — Design refinement and second audit
+
+**Design.** The first implementation borrowed structure but did not yet match the desired visual hierarchy. Refined type, spacing, focus, tooltips, compact controls, motion and pane-key hints. Rex informed workspace interaction, Nimbra stable hover geometry, Pi Roam composability, and Raycast, Vercel and Linear command and chrome treatment. [Design guide](../docs/design-guide.md)
+
+**Audit only.** A separate read-only review suggested a native HTML dialog, shared scroll configuration, removing a single-use Android attachment wrapper, consolidating mutation replies and sharing library-open preconditions. Estimated 26 lines, no dependencies. No changes were applied in that review. Keep the Rust boundary, native clients, command registry and prototype; recheck any suggestion against current code before acting.
+
+## 2026-12-29 — Mac Phase 3: process a capture
+
+**Change.** Added Inbox archive/restore, original image inspection, audio playback, on-device OCR, and side-by-side review. Create a linked note or append to an existing one, optionally associating a source. Added QR enrollment with explicit upload approval. Preserve original bytes and provenance. [Capture review](../docs/frontend.md#capture-review)
+
+**Evidence.** The session reported 16 Rust tests, Clippy, formatting, Swift integration, native checks and signing. An appended note remained editable. Physical pairing through this new sheet was not tested. A linker warning discovered during this phase was addressed below.
+
+## 2026-12-29 — Search, Trash and window controls
+
+**Change.** Inbox initially moved from a separate window to a temporary workspace view. Search became a floating popup that leaves tabs alone until a result opens. Added confirmed Move Note to Trash, tab close on hover, tighter toolbar geometry, fullscreen leading alignment, independent control hover, focus with a manually hidden sidebar and aligned pane-key hints. The temporary Inbox model was superseded immediately below, not retained as a second mode.
+
+## 2026-12-29 — Each tab owns its split tree
+
+**Decision.** Put Inbox on equal footing with editors. One window strip shows an unboxed single title or equal-width tabs; stacked icons reveal a selectable pane list. Split left, right, above or below. Move, close by × and reopen a whole group. Migrate legacy visible splits together and promote background leaf tabs rather than discard them. Narrow Inbox panes switch between list and detail.
+
+**Corrections and evidence.** Native snapshots exposed an unreadable transparent picker; it now has its own opaque surface. Position labels distinguish two views of the same note. Shifted menu equivalents needed uppercase characters. Checks exercised all four directions, picker selection, mixed Inbox/editor panes, detachment and restoration across two windows. [Workspace model](architecture/workspace.md)
+
+## 2026-12-29 — One Close command and quieter hover
+
+**Correction.** Removed the separate Close Pane command. ⌘W dismisses Search first, then closes only the active pane in a split; an unsplit tab follows normal close rules. The × still targets its whole group. Adjacent pill fills made an inactive hovered tab appear selected. Only its title and icon brighten; the close affordance retains its own circle. Checked a rendered hover and repeated keyboard close from three panes to one and back to the previous tab. [Native checks](operations/verification.md#native-mac-checks)
+
+## 2026-12-29 — Remove the Homebrew OpenSSL runtime dependency
+
+**Cause and change.** A macOS 14 deployment target was linking Homebrew libraries built for macOS 27. The development OS was not the problem. Enable Cargo's vendored OpenSSL, compile native dependencies for 14 and remove `pkg-config` OpenSSL flags from Swift linking. Keep the deployment floor instead of raising it to the build machine's OS.
+
+**Evidence.** The [Mac build](../scripts/build-mac.sh) completed without those warnings. `otool -L` showed no Homebrew or dynamic OpenSSL dependency; `vtool -show-build` reported `minos 14.0`. Bridge, native self-test, menu routing, workspace exercise, restoration and strict signature verification passed. Running on actual macOS 14 remains unverified.
+
+## 2026-12-29 — Contributor contract and history backfill
+
+**Documentation.** Extended the existing wiki rather than creating a parallel manual. Added [AGENTS.md](../AGENTS.md), a [workspace guide](architecture/workspace.md), current native runbooks, this chronology and a [failure-oriented learning record](LEARNINGS.md). The original wiki log remains a record of documentation changes. Future entries belong here when behavior, decisions or evidence change.

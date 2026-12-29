@@ -1,10 +1,14 @@
 ---
 type: guide
 title: Save and find your first note
-description: Try local retrieval without pairing a phone or connecting an agent.
+description: Try the native Mac workspace or local CLI retrieval without pairing a phone.
 status: active
-tags: [quickstart, cli, recall]
+tags: [quickstart, mac, cli, recall]
 sources:
+  - repo://README.md#L15-L36
+  - repo://docs/frontend.md#L7-L15
+  - repo://docs/frontend.md#L99-L103
+  - repo://scripts/build-mac.sh#L8-L27
   - repo://rust-toolchain.toml#L1-L2
   - repo://crates/cli/Cargo.toml#L1-L12
   - repo://crates/cli/src/main.rs#L49-L66
@@ -18,7 +22,22 @@ sources:
 
 [Wiki index](index.md) · [Knowledge API](reference/knowledge.md)
 
-From the repository root on a Mac with Rust via rustup, a native compiler and OpenSSL development files, run the following in one shell. The [toolchain](../rust-toolchain.toml) pins Rust. This example uses Cargo's default target directory and creates a new temporary library outside the checkout.
+## Try the native Mac workspace
+
+Install the Xcode command-line tools, Rust via rustup, and Perl. The [toolchain](../rust-toolchain.toml) pins Rust. The build targets macOS 14 or later and statically links vendored OpenSSL; no Homebrew OpenSSL is needed. From the repository root, with any running Sira app quit:
+
+```sh
+./scripts/build-mac.sh
+SIRA_HOME="$(mktemp -d)" target/mac-client/Sira.app/Contents/MacOS/Sira
+```
+
+This starts the ad hoc signed app with a fresh sample library. Never set `SIRA_HOME` to a personal library. **⌘K** opens the command palette, **⌘P** finds notes by title, and **⇧⌘L** searches passages. **⇧⌘I** opens Inbox as a workspace tab. Use the tab or split menu to split in any direction; open a note in one pane to work beside Inbox. **⌘W** closes the active pane; the last pane closes its tab.
+
+The sample need not contain a phone capture. For review and pairing steps, see [Capture review](../docs/frontend.md#capture-review). For disposable checks, see [Verification](operations/verification.md#native-mac-checks).
+
+## Try the CLI
+
+From the repository root, run the following in one shell. This uses Cargo's default target directory and creates a new temporary CLI library outside the checkout, separate from the Mac sample workspace.
 
 ```sh
 cargo build --locked -p knowledge

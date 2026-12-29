@@ -8,7 +8,15 @@ Save a passage on your phone. Connect it to a note or a conversation on your Mac
 
 **[Try it with a disposable library](quickstart.md)** · [What's implemented?](project/status-and-evidence.md) · [Where to change code](project/repository-map.md)
 
+## Start with a task
+
+- **Use the Mac app:** [Build and launch](quickstart.md#try-the-native-mac-workspace) · [Commands and shortcuts](../docs/frontend.md) · [Review a capture](../docs/frontend.md#capture-review)
+- **Change Sira:** [Agent contract](../AGENTS.md) · [Design guide](../docs/design-guide.md) · [Checks by subsystem](operations/verification.md)
+- **Understand a decision:** [Changelog](CHANGELOG.md) · [Learnings and regression checks](LEARNINGS.md) · [Product brief](../PRODUCT.md)
+
 ## Architecture
+
+- [Mac workspace](architecture/workspace.md) — tab groups, shared documents, capture review, keyboard focus and recovery.
 
 - [Knowledge kernel](architecture/kernel.md) — why an edit changes a note without rewriting its citations.
 - [Capture delivery and offline mirror](architecture/sync.md) — what crosses the network in each direction and who can authorize it.
