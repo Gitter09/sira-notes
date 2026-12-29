@@ -52,6 +52,9 @@ internal fun SyncOutcome.message(): String {
     }
     when (refresh) {
         Refresh.UPDATED -> parts += "Library mirror refreshed"
+        Refresh.CLEANUP_PENDING -> parts += "Library refreshed. Old downloads still need cleanup."
+        Refresh.PUBLICATION_UNCONFIRMED -> parts += "New library opened, but storage could not confirm the change. Sync again."
+        Refresh.REBUILD_REQUIRED -> parts += "Offline library needs a fresh copy. Allow library access on the Mac and sync again."
         Refresh.DENIED -> parts += "Library access not granted"
         Refresh.FAILED -> parts += "Library mirror refresh failed"
         Refresh.SKIPPED -> Unit

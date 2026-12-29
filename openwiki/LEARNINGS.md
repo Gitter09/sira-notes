@@ -87,3 +87,5 @@ Expect no Homebrew `libssl` or `libcrypto` path and `minos 14.0`. This does not 
 **Keep proof scoped.** Browser simulation validates a design, a Swift smoke client validates bindings, an isolated phone validates the path it actually used, and an app pairing sheet needs its own physical run. Report the environment and the untested step. Never upgrade a proposed test or audit estimate into a completed change. [Evidence ledger](project/status-and-evidence.md)
 
 **Preserve project identity during moves.** A folder rename can strand path-keyed conversation history. Use the host's project migration facility, close active writers first and verify the old conversations resume before removing the old location. Renaming the product does not justify changing package IDs, CLI names or library paths.
+
+**Commit and cleanup are separate outcomes.** A failed unlink after SQLite commit does not roll back the checkpoint. Deny access using current metadata, keep reads available and retry cleanup on reopen. The [mirror tests](../crates/kernel/tests/mirror.rs) use a directory at a stale digest path to force unlink failure even with elevated permissions.

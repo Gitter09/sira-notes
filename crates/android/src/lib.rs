@@ -217,6 +217,36 @@ impl Store {
     }
 }
 
+#[derive(uniffi::Enum)]
+pub enum MirrorCommit {
+    Updated,
+    CleanupPending,
+    PublicationUnconfirmed,
+}
+
+impl From<kernel::MirrorUpdate> for MirrorCommit {
+    fn from(update: kernel::MirrorUpdate) -> Self {
+        match update {
+            kernel::MirrorUpdate::Updated => Self::Updated,
+            kernel::MirrorUpdate::CleanupPending => Self::CleanupPending,
+            kernel::MirrorUpdate::PublicationUnconfirmed => Self::PublicationUnconfirmed,
+        }
+    }
+}
+
+#[uniffi::export]
+pub fn replacement_inventory(path: String, library_id: String) -> Result<Vec<u8>> {
+    Ok(kernel::Mirror::replacement_inventory(
+        Path::new(&path),
+        &library_id,
+    )?)
+}
+
+#[uniffi::export]
+pub fn replace_mirror(path: String, library_id: String, delta: Vec<u8>) -> Result<MirrorCommit> {
+    Ok(kernel::Mirror::replace(Path::new(&path), &library_id, &delta)?.into())
+}
+
 #[derive(uniffi::Object)]
 pub struct LibraryMirror {
     inner: Mutex<kernel::Mirror>,
@@ -249,8 +279,8 @@ impl LibraryMirror {
     pub fn inventory(&self) -> Result<Vec<u8>> {
         Ok(self.lock()?.inventory()?)
     }
-    pub fn apply_delta(&self, delta: Vec<u8>) -> Result<()> {
-        Ok(self.lock()?.apply(&delta)?)
+    pub fn apply_delta(&self, delta: Vec<u8>) -> Result<MirrorCommit> {
+        Ok(self.lock()?.apply(&delta)?.into())
     }
     pub fn query(&self, request: String) -> Result<String> {
         let query = decode_query(&request)?;

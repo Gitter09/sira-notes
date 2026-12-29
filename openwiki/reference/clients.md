@@ -28,6 +28,8 @@ sources:
 
 **Kotlin (Android).** `Store` handles the phone's own captures, private staged files, Inbox and delivery receipts. `LibraryMirror.query(context, request)` reads the paired Mac projection locally without networking; `refresh` and `fetch` are separate suspend calls. The mirror does not expose library mutations. Keep storage and network work off the UI thread.
 
+`refresh` returns a typed result, not a Boolean. `CLEANUP_PENDING` is a committed snapshot. `PUBLICATION_UNCONFIRMED` means a replacement is visible but its directory sync failed; sync again. `DENIED` leaves an existing compatible snapshot alone, and `REBUILD_REQUIRED` means an incompatible snapshot still needs an authorized fresh copy. See [offline recovery](../architecture/sync.md#offline-recovery).
+
 **Read state.** Swift `Store.query` and Android `LibraryMirror.query` accept `status`, `read`, `history`, `search`, `resolve` and `connections`. Example: `{"operation":"read","arguments":{"id":"<object-id>"}}`. A reply carries `api_version`, `library_id`, `sequence` and `result` from one snapshot. Query `status` on resume; Android's sequence is the last committed Mac projection, not the capture queue state.
 
 **Boards.** Create an object with `kind: "board"`. Read it for the version, placements and lines. Edit via `update` with `action: "board"`, board ID, `expected_version`, write IDs and an `op`: place, move, remove, line, undo or promote. Moving or removing a placement leaves its note intact; promoting a visual line into a relation requires human confirmation. The Swift test creates a note and board, places the note, then reopens and reads the board.

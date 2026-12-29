@@ -39,3 +39,7 @@ Updated [CI setup and branch retention](operations/verification.md#pull-request-
 ## 2026-12-29 — Android sync results
 
 Documented [separate delivery and refresh outcomes](architecture/sync.md) and when the phone updates Inbox status.
+
+## 2026-12-29 — Offline mirror recovery
+
+Documented [offline upgrades and replacement](architecture/sync.md#offline-recovery), [native refresh outcomes](reference/clients.md), [host measurements](project/status-and-evidence.md#offline-mirror-measurements) and the difference between committing and cleaning up attachments.

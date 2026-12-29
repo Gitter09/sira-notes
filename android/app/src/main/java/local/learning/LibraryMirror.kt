@@ -10,6 +10,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import uniffi.learning_bridge.BridgeException
+import uniffi.learning_bridge.MirrorCommit
+import uniffi.learning_bridge.replaceMirror
+import uniffi.learning_bridge.replacementInventory
 import uniffi.learning_bridge.LibraryMirror as NativeMirror
 
 object LibraryMirror {
@@ -22,25 +26,45 @@ object LibraryMirror {
         local(context, peer) { it.query(request) }
     }
 
-    /** Returns false when the receiver does not grant mirror access. */
-    suspend fun refresh(context: Context): Boolean = withContext(Dispatchers.IO) {
+    suspend fun refresh(context: Context): Refresh = withContext(Dispatchers.IO) {
         refresh(context, paired(context))
     }
 
-    internal suspend fun refresh(context: Context, peer: Peer, target: Peer = peer): Boolean =
+    internal suspend fun refresh(context: Context, peer: Peer, target: Peer = peer): Refresh =
         withContext(Dispatchers.IO) {
             refreshLock.withLock {
-                val checkpoint = local(context, peer) { it.checkpoint() }
+                val checkpoint = try {
+                    local(context, peer) { it.checkpoint() }
+                } catch (_: BridgeException.Unsupported) {
+                    null
+                }
+                val path = File(pairDirectory(context, peer), "library").path
+                val inventory = checkpoint ?: synchronized(PairDevice) {
+                    requireCurrent(context, peer)
+                    replacementInventory(path, peer.libraryId)
+                }
                 val delta = request(context, peer, target) { receiver ->
                     try {
-                        TransferClient.mirrorDelta(receiver, checkpoint)
-                    } catch (_: InventoryRequired) {
+                        TransferClient.mirrorDelta(receiver, inventory)
+                    } catch (e: InventoryRequired) {
+                        if (checkpoint == null) throw e
                         TransferClient.mirrorDelta(receiver, local(context, peer) { it.inventory() })
                     }
-                } ?: return@withLock false
+                } ?: return@withLock if (checkpoint == null) Refresh.REBUILD_REQUIRED else Refresh.DENIED
                 ensureActive()
-                local(context, peer) { it.applyDelta(delta) }
-                true
+                // No replacement is staged until the paired receiver authorizes this response.
+                val commit = if (checkpoint == null) synchronized(PairDevice) {
+                    ensureActive()
+                    requireCurrent(context, peer)
+                    replaceMirror(path, peer.libraryId, delta)
+                } else {
+                    local(context, peer) { it.applyDelta(delta) }
+                }
+                when (commit) {
+                    MirrorCommit.UPDATED -> Refresh.UPDATED
+                    MirrorCommit.CLEANUP_PENDING -> Refresh.CLEANUP_PENDING
+                    MirrorCommit.PUBLICATION_UNCONFIRMED -> Refresh.PUBLICATION_UNCONFIRMED
+                }
             }
         }
 
