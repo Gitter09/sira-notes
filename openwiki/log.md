@@ -30,6 +30,10 @@ Added support and security routes to the [index](index.md) and documented [PR ch
 
 Linked the [identity guide](../docs/brand-guidelines.md) from the index and documented where to use each preview image.
 
+## 2026-12-30 — Rust dependency compatibility
+
+Recorded the [cursor and terminal QR compatibility changes](CHANGELOG.md#2026-12-30--preserve-cursor-and-enrollment-compatibility).
+
 ## 2026-12-30 — Dependency updates
 
 Documented the [version-update queue and separate security updates](operations/verification.md#pull-request-checks-and-preview-drafts).
