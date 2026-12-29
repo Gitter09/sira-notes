@@ -47,3 +47,7 @@ Documented [offline upgrades and replacement](architecture/sync.md#offline-recov
 ## 2026-12-29 — Mirror scalability
 
 Recorded [before and after measurements](project/status-and-evidence.md#after-indexing-the-mirror-and-grouping-search-aliases) and the [SQL growth regression check](LEARNINGS.md).
+
+## 2026-12-29 — Incremental edits
+
+Documented [checkpoint negotiation and recovery](architecture/sync.md#offline-recovery), [mixed-library costs](project/status-and-evidence.md#incremental-document-edits) and the sequence-range regression.

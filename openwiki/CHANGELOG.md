@@ -162,3 +162,7 @@ Preserve readable snapshots through compatible upgrades and stage incompatible r
 ## 2026-12-29 — Faster offline library bootstrap
 
 Removed repeated scans during reference checks and alias indexing. The [local 10,000-object bootstrap](project/status-and-evidence.md#after-indexing-the-mirror-and-grouping-search-aliases) fell from 10.32 s to 314 ms with unchanged wire sizes. Incremental work remains sensitive to total library size. No device latency claim.
+
+## 2026-12-29 — Incremental document refresh
+
+A known checkpoint can now refresh ordinary text, reference and title edits without rescanning the library. [Measured host results](project/status-and-evidence.md#incremental-document-edits) show faster edits but slower restart recovery. Full comparison remains the recovery path for older clients and changes affecting structure or visibility. Checked inventory parity, failed commits, replay, migration, batch boundaries and authorization over loopback TLS. No physical device timing.

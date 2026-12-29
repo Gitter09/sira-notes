@@ -41,10 +41,10 @@ fn project_search(db: &Connection, id: Option<&str>, changed_only: bool) -> Resu
     // Aggregate once per projection: live_aliases includes merged titles and its
     // UNION would otherwise rescan the object table for every indexed row.
     macro_rules! projection {
-        ($filter:literal, $aliases:literal) => {
+        ($filter:literal, $aliases:literal, $rowid:literal) => {
             concat!(
-                "INSERT INTO search_fts(object_id,title,body,aliases)
-                 SELECT o.id,
+                "INSERT INTO search_fts(rowid,object_id,title,body,aliases)
+                 SELECT ", $rowid, ", o.id,
                         CASE WHEN c.id IS NOT NULL THEN json_extract(c.metadata,'$.reading_context.title')
                              ELSE r.title END,
                         CASE WHEN c.id IS NOT NULL THEN concat_ws(' ',json_extract(c.metadata,'$.comment'),
@@ -69,16 +69,17 @@ fn project_search(db: &Connection, id: Option<&str>, changed_only: bool) -> Resu
     }
     match id {
         Some(id) => db
-            .prepare_cached(projection!(" AND o.id=?1", "WHERE object_id=?1"))?
+            .prepare_cached(projection!(" AND o.id=?1", "WHERE object_id=?1", "NULL"))?
             .execute([id])?,
         None if changed_only => db.execute(
             projection!(
                 " AND o.id IN search_changes",
-                "WHERE object_id IN search_changes"
+                "WHERE object_id IN search_changes",
+                "o.rowid"
             ),
             [],
         )?,
-        None => db.execute(projection!("", ""), [])?,
+        None => db.execute(projection!("", "", "NULL"), [])?,
     };
     Ok(())
 }
@@ -302,6 +303,13 @@ impl Library {
             human: kind == "human",
         };
         let handler = mutation(op, &input)?;
+        // Only this handler branch changes document revisions without changing
+        // structure or visibility. Older, undifferentiated updates stay conservative.
+        let change = if op == "update" && input["action"] == "edit" {
+            "edit"
+        } else {
+            op
+        };
         let result = handler(&write, input)?;
         let id = result
             .get("id")
@@ -326,7 +334,7 @@ impl Library {
             "INSERT INTO changes(seq, actor, recorded_at, operation, object_id, old_version, new_version)
              SELECT seq, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?4, object_id, old_version, new_version
              FROM change_items WHERE seq = ?1 AND object_id = ?2",
-            params![seq, id, actor, op],
+            params![seq, id, actor, change],
         )?;
         tx.execute(
             "INSERT INTO requests(client_id, request_id, payload_digest, result_id, result_version)

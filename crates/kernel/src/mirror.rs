@@ -13,6 +13,7 @@ use std::{
 };
 
 const FORMAT: u32 = 1;
+mod edits;
 const INVENTORY_LIMIT: usize = 32 * 1024 * 1024;
 const DELTA_LIMIT: usize = 64 * 1024 * 1024;
 // Only read-model columns cross the device boundary. Keep ID/version skeletons for
@@ -205,9 +206,17 @@ impl MirrorFeed {
         if bytes.len() > INVENTORY_LIMIT {
             return Err(bad());
         }
+        // Old receivers treat a prefixed key as a cache miss and ask for v1 inventory.
+        let mut edits_supported = false;
         let supplied: Inventory;
         let (inv, checkpoint) = if bytes.first() == Some(&b'"') {
             let checkpoint: String = serde_json::from_slice(bytes)?;
+            let checkpoint = if let Some(key) = checkpoint.strip_prefix("edits:") {
+                edits_supported = true;
+                key.to_owned()
+            } else {
+                checkpoint
+            };
             let (_, cached) = self
                 .latest
                 .as_ref()
@@ -243,6 +252,22 @@ impl MirrorFeed {
                 remove: vec![],
                 add: vec![],
             })?);
+        }
+        if edits_supported
+            && sequence - inv.sequence <= edits::MAX_EDITS
+            && let Some(patch) = edits::project(&tx, inv, &base, sequence)?
+        {
+            let response = capped(serde_json::to_vec(&patch)?, DELTA_LIMIT)?;
+            let (key, next) = self.latest.as_mut().ok_or_else(bad)?;
+            for old in patch.remove {
+                next.hashes.remove(&old);
+            }
+            for (i, row) in patch.add {
+                next.hashes.insert(digest(i, &row));
+            }
+            next.sequence = sequence;
+            *key = patch.target;
+            return Ok(response);
         }
         let mut hashes = BTreeSet::new();
         let mut add = Vec::new();
@@ -400,10 +425,36 @@ impl Mirror {
              CREATE INDEX IF NOT EXISTS mirror_trashed ON objects(trash_sequence) WHERE trash_sequence IS NOT NULL;
              CREATE INDEX IF NOT EXISTS mirror_revision_seq ON revisions(seq);",
         )?;
+        // Keep chained checkpoints separate. Older readers then see no v1
+        // checkpoint and send the full inventory, never a stale digest.
+        tx.execute_batch("CREATE TEMP TABLE search_changes(id TEXT PRIMARY KEY);")?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS edit_checkpoint(
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT, rows INTEGER NOT NULL) STRICT;
+            CREATE TRIGGER IF NOT EXISTS reset_edit_checkpoint AFTER INSERT ON checkpoint
+            BEGIN DELETE FROM edit_checkpoint; END;")?;
+        // A downgraded v1 writer also fires the trigger, invalidating the FTS
+        // rowid mapping and count. Our v1 apply recreates both before commit.
+        if version == 3
+            || tx
+                .prepare(
+                    "SELECT 1 FROM checkpoint WHERE NOT EXISTS(SELECT 1 FROM edit_checkpoint)",
+                )?
+                .exists([])?
+        {
+            // Older FTS rowids were unrelated to object rowids. Rebuild once
+            // in the upgrade transaction, without changing any source rows.
+            tx.execute_batch(
+                "DELETE FROM search_fts; INSERT INTO search_changes SELECT id FROM objects;",
+            )?;
+            knowledge::index_mirror_changes(&tx)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO edit_checkpoint SELECT 1,NULL,count(*) FROM mirror_rows",
+                [],
+            )?;
+        }
         tx.commit()?;
-        db.execute_batch("CREATE TEMP VIEW offline_revision_assets AS SELECT * FROM revision_assets JOIN cached USING(digest);
-            CREATE TEMP TABLE search_changes(id TEXT PRIMARY KEY);")?;
-        // A changed row is replaced, never updated in place. Redirects affect both
+        db.execute_batch("CREATE TEMP VIEW offline_revision_assets AS SELECT * FROM revision_assets JOIN cached USING(digest);")?;
+        // Full comparisons replace rows. Redirects affect both
         // endpoints, including a survivor whose own revision hasn't changed.
         for (table, columns) in [
             ("objects", &["id"][..]),
@@ -494,14 +545,8 @@ impl Mirror {
         request.execute(&self.db)
     }
     pub fn checkpoint(&self) -> Result<Vec<u8>> {
-        match self
-            .db
-            .query_row("SELECT digest FROM checkpoint", [], |r| {
-                r.get::<_, String>(0)
-            })
-            .optional()?
-        {
-            Some(key) => Ok(serde_json::to_vec(&key)?),
+        match edits::checkpoint(&self.db)? {
+            Some(key) => Ok(serde_json::to_vec(&format!("edits:{key}"))?),
             None => self.inventory(),
         }
     }
@@ -514,38 +559,47 @@ impl Mirror {
             return Err(bad());
         }
         let delta: Delta = serde_json::from_slice(bytes)?;
-        if delta.format != FORMAT {
+        let editing = delta.format == edits::FORMAT;
+        if !editing && delta.format != FORMAT {
             return Err(Error::Unsupported("mirror format".into()));
         }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if delta.remove.is_empty()
+        let sequence: i64 = tx
+            .query_row(
+                "SELECT seq FROM library WHERE id=?",
+                [&delta.library],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(mismatch)?;
+        let current = edits::checkpoint(&tx)?;
+        if delta.sequence < sequence {
+            return Err(mismatch());
+        }
+        if current.as_deref() != Some(&delta.base) {
+            // A restarted receiver has only the canonical v1 inventory, not the chain.
+            if editing || fingerprint(&inventory(&tx)?)? != delta.base {
+                return Err(mismatch());
+            }
+        } else if !editing
+            && delta.remove.is_empty()
             && delta.add.is_empty()
             && delta.base == delta.target
-            && tx
-                .prepare("SELECT 1 FROM library,checkpoint WHERE id=? AND seq=? AND digest=?")?
-                .exists((&delta.library, delta.sequence, &delta.base))?
+            && sequence == delta.sequence
         {
             drop(tx);
             return Ok(self.cleanup());
         }
-        let current: Option<String> = tx
-            .query_row("SELECT digest FROM checkpoint", [], |r| r.get(0))
-            .optional()?;
-        let base = match current {
-            Some(digest) => digest,
-            None => fingerprint(&inventory(&tx)?)?,
+        let rows = if editing {
+            Some(edits::validate(&tx, &delta, sequence)?)
+        } else {
+            None
         };
-        if base != delta.base
-            || !tx
-                .prepare("SELECT 1 FROM library WHERE id=? AND seq<=?")?
-                .exists((&delta.library, delta.sequence))?
-        {
-            return Err(mismatch());
-        }
         tx.execute_batch("PRAGMA defer_foreign_keys=ON")?;
         let changed = !delta.remove.is_empty() || !delta.add.is_empty();
+        let mut advancing = BTreeSet::new();
         for key in delta.remove {
             let (i, row): (usize, i64) = tx
                 .prepare_cached(
@@ -555,6 +609,12 @@ impl Mirror {
                 .optional()?
                 .ok_or_else(bad)?;
             let table = TABLES.get(i).ok_or_else(bad)?.0;
+            if editing {
+                if table != "objects" || !advancing.insert(row) {
+                    return Err(bad());
+                }
+                continue;
+            }
             if tx
                 .prepare_cached(&format!("DELETE FROM {table} WHERE rowid=?"))?
                 .execute([row])?
@@ -580,6 +640,14 @@ impl Mirror {
                     _ => Err(bad()),
                 })
                 .collect::<Result<Vec<_>>>()?;
+            if editing && table == "objects" {
+                let rowid = edits::advance(&tx, &fields)?;
+                if !advancing.remove(&rowid) {
+                    return Err(bad());
+                }
+                track.execute((digest(i, &row), i, rowid))?;
+                continue;
+            }
             let stmt = match &mut inserts[i] {
                 Some(stmt) => stmt,
                 slot => {
@@ -593,23 +661,37 @@ impl Mirror {
         drop(track);
         drop(inserts);
         tx.execute("UPDATE library SET seq=?", [delta.sequence])?;
-        let after = serde_json::to_vec(&inventory(&tx)?)?;
-        if hash(&after) != delta.target || after.len() > INVENTORY_LIMIT {
-            return Err(bad());
-        }
-        tx.execute(
-            "INSERT OR REPLACE INTO checkpoint VALUES(1,?)",
-            [delta.target],
-        )?;
-        if changed {
-            if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        if let Some(rows) = rows {
+            edits::reindex(&tx)?;
+            tx.execute("DELETE FROM checkpoint", [])?;
+            tx.execute(
+                "INSERT OR REPLACE INTO edit_checkpoint VALUES(1,?,?)",
+                (&delta.target, rows),
+            )?;
+        } else {
+            let snapshot = inventory(&tx)?;
+            let after = serde_json::to_vec(&snapshot)?;
+            if hash(&after) != delta.target || after.len() > INVENTORY_LIMIT {
                 return Err(bad());
             }
             tx.execute(
-                "DELETE FROM cached WHERE digest NOT IN (SELECT digest FROM assets)",
-                [],
+                "INSERT OR REPLACE INTO checkpoint VALUES(1,?)",
+                [delta.target],
             )?;
-            knowledge::index_mirror_changes(&tx)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO edit_checkpoint VALUES(1,NULL,?)",
+                [snapshot.hashes.len()],
+            )?;
+            if changed {
+                if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
+                    return Err(bad());
+                }
+                tx.execute(
+                    "DELETE FROM cached WHERE digest NOT IN (SELECT digest FROM assets)",
+                    [],
+                )?;
+                knowledge::index_mirror_changes(&tx)?;
+            }
         }
         tx.commit()?;
         Ok(self.cleanup())
@@ -684,6 +766,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let mut mac = Library::init(dir.path().join("mac"))?;
         let mut work = Vec::new();
+        let mut edit_work = Vec::new();
         for i in 1..=512 {
             let concept = mac.operate(
                 "create",
@@ -699,7 +782,8 @@ mod tests {
             }
             if i == 128 || i == 512 {
                 let mut phone = Mirror::open(&dir.path().join(i.to_string()), &mac.id()?)?;
-                let delta = MirrorFeed::default().delta(&mac, &phone.inventory()?)?;
+                let mut feed = MirrorFeed::default();
+                let delta = feed.delta(&mac, &phone.inventory()?)?;
                 // Count VM instructions, not time: a full scan per record grows 16x here.
                 let ticks = Arc::new(AtomicUsize::new(0));
                 let counter = Arc::clone(&ticks);
@@ -715,9 +799,83 @@ mod tests {
                 let hits =
                     phone.query(ClientQuery::Search(json!({"text":format!("Lookup{i}")})))?;
                 assert_eq!(hits.result["items"][0]["id"], concept["id"]);
+                mac.operate(
+                    "update",
+                    json!({"action":"edit","id":concept["id"],"expected_version":1,
+                    "title":"Edited","client_id":"scale","request_id":format!("edit-{i}")}),
+                )?;
+                ticks.store(0, Ordering::Relaxed);
+                for db in [&mac.conn, &phone.db] {
+                    let counter = ticks.clone();
+                    db.progress_handler(
+                        100,
+                        Some(move || {
+                            counter.fetch_add(1, Ordering::Relaxed);
+                            false
+                        }),
+                    );
+                }
+                let edit = feed.delta(&mac, &phone.checkpoint()?)?;
+                phone.apply(&edit)?;
+                edit_work.push(ticks.load(Ordering::Relaxed));
+                mac.conn.progress_handler(0, None::<fn() -> bool>);
+                assert_eq!(
+                    phone
+                        .query(ClientQuery::Search(json!({"text":format!("Lookup{i}")})))?
+                        .result["items"][0]["id"],
+                    concept["id"]
+                );
             }
         }
         assert!(work[0] > 0 && work[1] < work[0] * 6, "SQL work: {work:?}");
+        assert!(
+            edit_work[0] > 0 && edit_work[1] < edit_work[0] * 2,
+            "single edit SQL work: {edit_work:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn rejected_edit_commit_preserves_search_and_allows_retry() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut mac = Library::init(dir.path().join("mac"))?;
+        let path = dir.path().join("phone");
+        let mut phone = Mirror::open(&path, &mac.id()?)?;
+        let mut feed = MirrorFeed::default();
+        let item = mac.operate(
+            "create",
+            json!({"kind":"concept","title":"Initial",
+            "client_id":"local","request_id":"create"}),
+        )?;
+        phone.apply(&feed.delta(&mac, &phone.checkpoint()?)?)?;
+        let key = phone.checkpoint()?;
+        let before = phone.inventory()?;
+        mac.operate(
+            "update",
+            json!({"action":"edit","id":item["id"],"expected_version":1,
+            "title":"Corrected","client_id":"local","request_id":"edit"}),
+        )?;
+        let patch = feed.delta(&mac, &key)?;
+        // Abort after applying rows and FTS, just before publishing the new key.
+        phone.db.execute_batch(
+            "CREATE TEMP TRIGGER interrupt BEFORE INSERT ON edit_checkpoint
+            BEGIN SELECT RAISE(ABORT,'interrupted'); END;",
+        )?;
+        assert!(matches!(phone.apply(&patch), Err(Error::Sql(_))));
+        drop(phone);
+        let mut phone = Mirror::open(&path, &mac.id()?)?;
+        assert_eq!(phone.checkpoint()?, key);
+        assert_eq!(phone.inventory()?, before);
+        let search = |text: &str| ClientQuery::Search(json!({"text":text}));
+        assert_eq!(
+            phone.query(search("Initial"))?.result["items"][0]["id"],
+            item["id"]
+        );
+        phone.apply(&patch)?;
+        assert_eq!(
+            phone.query(search("Corrected"))?.result["items"][0]["id"],
+            item["id"]
+        );
         Ok(())
     }
 

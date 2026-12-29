@@ -448,7 +448,8 @@ fn locator(db: &Connection, id: &str, item: &mut Value) -> Result<()> {
 
 fn history(db: &Connection, input: History) -> Result<Value> {
     require_object(db, &input.id, true)?;
-    let items = rows(db, "SELECT r.id,r.version,r.seq,r.title,r.author,a.kind,a.display_label,c.recorded_at,c.operation,
+    let items = rows(db, "SELECT r.id,r.version,r.seq,r.title,r.author,a.kind,a.display_label,c.recorded_at,
+        CASE c.operation WHEN 'edit' THEN 'update' ELSE c.operation END,
         COALESCE(i.old_version,CASE WHEN c.object_id=r.object_id THEN c.old_version END)
         FROM revisions r JOIN changes c ON c.seq=r.seq JOIN actors a ON a.id=r.author
         LEFT JOIN change_items i ON i.object_id=r.object_id AND i.seq=r.seq WHERE r.object_id=?1 ORDER BY r.version DESC LIMIT ?2",

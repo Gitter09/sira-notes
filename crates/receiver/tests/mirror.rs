@@ -123,6 +123,10 @@ fn mirror_requires_a_run_grant_for_the_active_pair() -> anyhow::Result<()> {
     std::fs::write(&photo, PHOTO)?;
     std::fs::write(&audio, AUDIO)?;
     library.import_capture(&manifest, &[photo, audio])?;
+    let note = library.operate(
+        "create",
+        json!({"kind":"note","text":"draft","client_id":"mac","request_id":"first"}),
+    )?;
     let asset = format!("/v1/mirror/assets/{}", manifest.assets[0].digest);
     let (client, pin) = client()?;
     let (other, _) = self::client()?;
@@ -172,6 +176,31 @@ fn mirror_requires_a_run_grant_for_the_active_pair() -> anyhow::Result<()> {
     )?;
     assert_eq!(status, 200);
     phone.apply(&body)?;
+    library.operate("update",json!({"action":"edit","id":note["block_id"],"text":"corrected","expected_version":1,"note_version":1,"client_id":"mac","request_id":"edit"}))?;
+    let key = phone.checkpoint()?;
+    let refresh = |server: &mut Receiver, client: &SslConnector| {
+        post(
+            server,
+            client,
+            &server_pin,
+            &id,
+            "/v1/mirror",
+            key.len() as u64,
+            &key,
+        )
+    };
+    assert_eq!(refresh(&mut server, &other)?.0, 403);
+    let (status, edit) = refresh(&mut server, &client)?;
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_slice::<Value>(&edit)?["format"], 2);
+    assert_eq!(refresh(&mut server, &client)?.0, 428);
+    phone.apply(&edit)?;
+    assert_eq!(
+        phone
+            .query(kernel::ClientQuery::Search(json!({"text":"corrected"})))?
+            .result["items"][0]["id"],
+        note["block_id"]
+    );
     assert_eq!(
         phone
             .query(kernel::ClientQuery::Read(json!({"id":manifest.id})))?
