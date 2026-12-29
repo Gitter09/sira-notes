@@ -15,6 +15,139 @@ fn search(phone: &Mirror, text: &str) -> Value {
         .result
 }
 #[test]
+fn edit_batches_match_full_projection_across_loss_restart_and_trash() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut mac = Library::init(dir.path().join("mac")).unwrap();
+    let library = mac.id().unwrap();
+    let path = dir.path().join("phone");
+    let mut phone = Mirror::open(&path, &library).unwrap();
+    let mut feed = MirrorFeed::default();
+    let note = mac
+        .operate(
+            "create",
+            json!({"kind":"note","text":"before","client_id":"mac","request_id":"note"}),
+        )
+        .unwrap();
+    let concept = mac
+        .operate(
+            "create",
+            json!({"kind":"concept","title":"Cache","client_id":"mac","request_id":"concept"}),
+        )
+        .unwrap();
+    phone
+        .apply(&feed.delta(&mac, &phone.checkpoint().unwrap()).unwrap())
+        .unwrap();
+    let base = phone.checkpoint().unwrap();
+    for version in 1..=2 {
+        mac.operate("update", json!({"action":"edit","id":note["block_id"],"expected_version":version,
+            "note_version":version,"text":format!("Resolver {version}"),"refs":[{"start_byte":0,"end_byte":8,"target_id":concept["id"]}],
+            "client_id":"another","request_id":version.to_string()})).unwrap();
+    }
+    mac.operate("update",json!({"action":"edit","id":note["id"],"expected_version":3,"title":"Revised","client_id":"mac","request_id":"title"})).unwrap();
+    let patch = feed.delta(&mac, &base).unwrap();
+    let mut damaged: Value = serde_json::from_slice(&patch).unwrap();
+    assert_eq!(damaged["format"], 2);
+    damaged["add"].as_array_mut().unwrap().pop();
+    assert!(phone.apply(&serde_json::to_vec(&damaged).unwrap()).is_err());
+    assert_eq!(phone.checkpoint().unwrap(), base);
+    assert!(matches!(
+        feed.delta(&mac, &base),
+        Err(kernel::Error::NotFound(_))
+    ));
+    phone.apply(&patch).unwrap();
+    assert!(phone.apply(&patch).is_err());
+    drop(phone);
+    let mut phone = Mirror::open(&path, &library).unwrap();
+    assert_eq!(
+        search(&phone, "Resolver")["items"][0]["id"],
+        note["block_id"]
+    );
+    assert_eq!(search(&phone, "Revised")["items"][0]["id"], note["id"]);
+    let mut reference = Mirror::open(&dir.path().join("full"), &library).unwrap();
+    sync(&mac, &mut reference);
+    assert_eq!(phone.inventory().unwrap(), reference.inventory().unwrap());
+    let key = phone.checkpoint().unwrap();
+    let noop = feed.delta(&mac, &key).unwrap();
+    phone.apply(&noop).unwrap();
+    assert_eq!(phone.checkpoint().unwrap(), key);
+    mac.operate("update",json!({"action":"edit","id":concept["id"],"expected_version":1,"title":"Updated","client_id":"mac","request_id":"concept-edit"})).unwrap();
+    let lost = feed.delta(&mac, &key).unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&lost).unwrap()["format"], 2);
+    let mut restarted = MirrorFeed::default();
+    assert!(matches!(
+        restarted.delta(&mac, &key),
+        Err(kernel::Error::NotFound(_))
+    ));
+    phone
+        .apply(&restarted.delta(&mac, &phone.inventory().unwrap()).unwrap())
+        .unwrap();
+    assert!(phone.apply(&lost).is_err());
+    assert_eq!(search(&phone, "Updated")["items"][0]["id"], concept["id"]);
+    mac.operate("update",json!({"action":"edit","id":note["id"],"expected_version":4,"title":"Hidden","client_id":"mac","request_id":"hide-title"})).unwrap();
+    mac.operate("update",json!({"action":"trash","id":note["id"],"expected_version":5,"client_id":"mac","request_id":"trash"})).unwrap();
+    let removal = restarted.delta(&mac, &phone.checkpoint().unwrap()).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&removal).unwrap()["format"],
+        1
+    );
+    assert!(!String::from_utf8_lossy(&removal).contains("Hidden"));
+    phone.apply(&removal).unwrap();
+    assert_eq!(search(&phone, "Resolver")["items"], json!([]));
+    sync(&mac, &mut reference);
+    assert_eq!(phone.inventory().unwrap(), reference.inventory().unwrap());
+}
+
+#[test]
+fn legacy_checkpoint_and_large_batches_use_full_comparison() -> kernel::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut mac = Library::init(dir.path().join("mac"))?;
+    let id = mac.id()?;
+    let path = dir.path().join("mirror");
+    let mut phone = Mirror::open(&path, &id)?;
+    let mut feed = MirrorFeed::default();
+    let item = mac.operate(
+        "create",
+        json!({"kind":"concept","title":"Initial","client_id":"local","request_id":"initial"}),
+    )?;
+    phone.apply(&feed.delta(&mac, &phone.checkpoint()?)?)?;
+    drop(phone);
+    // A v1 writer assigned unrelated search rowids and persisted a plain digest.
+    let db = Connection::open(path.join("mirror.sqlite3"))?;
+    db.execute_batch(
+        "UPDATE search_fts SET rowid=rowid+1000;
+        INSERT OR REPLACE INTO checkpoint SELECT * FROM checkpoint;",
+    )?;
+    let old: String = db.query_row("SELECT digest FROM checkpoint", [], |r| r.get(0))?;
+    drop(db);
+    let mut phone = Mirror::open(&path, &id)?;
+    let mut version = 1;
+    for (count, format) in [(1, 1), (256, 2), (257, 1)] {
+        for _ in 0..count {
+            mac.operate("update",json!({"action":"edit","id":item["id"],"expected_version":version,
+                "title":format!("Resolver{version}"),"client_id":"local","request_id":version.to_string()}))?;
+            version += 1;
+        }
+        let key = if count == 1 {
+            serde_json::to_vec(&old)?
+        } else {
+            phone.checkpoint()?
+        };
+        let patch = feed.delta(&mac, &key)?;
+        assert_eq!(serde_json::from_slice::<Value>(&patch)?["format"], format);
+        phone.apply(&patch)?;
+        assert_eq!(
+            search(&phone, &format!("Resolver{}", version - 1))["items"][0]["id"],
+            item["id"]
+        );
+        assert_eq!(search(&phone, "Initial")["items"], json!([]));
+        let mut full = Mirror::open(&dir.path().join(count.to_string()), &id)?;
+        sync(&mac, &mut full);
+        assert_eq!(phone.inventory()?, full.inventory()?);
+    }
+    Ok(())
+}
+
+#[test]
 fn incremental_refresh_is_atomic_scoped_and_removes_hidden_descendants() {
     let dir = tempfile::tempdir().unwrap();
     let mut mac = Library::init(dir.path().join("mac")).unwrap();
@@ -270,7 +403,16 @@ fn mirror_cost() {
     let dir = tempfile::tempdir().unwrap();
     let mut mac = Library::init(dir.path().join("mac")).unwrap();
     let mut last = Value::Null;
+    let mixed = std::env::var_os("MIRROR_MIXED").is_some();
     for i in 0..count {
+        if mixed && i % 3 == 0 {
+            mac.operate("create",json!({"kind":"note","title":format!("Resolver {i}"),"text":"Inspect the TTL before updating the cache.","client_id":"profile","request_id":i.to_string()})).unwrap();
+            continue;
+        }
+        if mixed && i % 3 == 1 {
+            mac.operate("capture",json!({"kind":"source","title":format!("Reference {i}"),"url":format!("https://example.org/{i}"),"media_kind":"web","client_id":"profile","request_id":i.to_string()})).unwrap();
+            continue;
+        }
         last = mac
             .operate(
                 "create",
@@ -308,9 +450,16 @@ fn mirror_cost() {
         };
         let prepare = start.elapsed();
         assert_eq!(phone.apply(&delta).unwrap(), MirrorUpdate::Updated);
+        let elapsed = start.elapsed();
+        if phase == "edit" {
+            assert_eq!(
+                search(&phone, "Changed dependency")["items"][0]["id"],
+                last["id"]
+            );
+        }
         eprintln!(
             "{count} {phase}: {:?} prepare={prepare:?} request={sent} response={}",
-            start.elapsed(),
+            elapsed,
             delta.len()
         );
         assert_eq!(

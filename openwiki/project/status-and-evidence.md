@@ -59,6 +59,18 @@ On 2026-12-29 the same local workload was repeated after the [Phase 0.2 baseline
 
 The 10,000-object bootstrap was 32.8× faster. This is a single run per size, not a latency guarantee. The one-edit path still scans the source projection and verifies a full inventory; 56.4 ms of its 132.0 ms preceded application. Treat the small changes in edit and fallback times as inconclusive. The bootstrap timer excludes fixture creation and opening the mirror, including first-time index creation on a populated older mirror.
 
+### Incremental document edits
+
+Repeat the release `mirror_cost` workload with `MIRROR_SIZE=1000` and `10000`. For the mixed run use `MIRROR_MIXED=1 MIRROR_SIZE=12000`: 4,000 notes with a block each, 4,000 web sources and 4,000 concepts. Each run edits one concept title. Baseline: `a49ec6a`.
+
+| Fixture | Bootstrap | One edit | Restart after edit | Peak RSS |
+|---|---|---|---|---|
+| 1,000 concepts | 28.04 ms | 0.716 ms | 9.93 ms | 15,450,112 B |
+| 10,000 concepts | 311.25 ms | 0.760 ms | 92.42 ms | 51,707,904 B |
+| 12,000 mixed inputs | 592.71 ms | 0.892 ms | 168.78 ms | 99,696,640 B |
+
+The 10,000-concept edit fell from 132.02 ms to 0.760 ms (72 B request, 811 B response). Restart recovery rose from 70.5 to 92.4 ms: it verifies a canonical inventory again after a chained checkpoint. The mixed restart sent 4,557,233 B including the failed checkpoint request. Mixed bootstrap returned 9,555,547 B. These are separate single-run host measurements, not percentiles or phone/network latency. They exclude initial open, fixture creation and downloads. Peak RSS covers the whole test process.
+
 ## Native Mac scope
 
 - **Phase 0 — Workspace and editor:** nested splits, multiple windows, independent pane selection and scroll positions, and shared document sessions with autosave, undo and failed-save recovery. Only single-block notes are editable; Vim is an experimental subset, and rich formatting stays in a local sidecar.
