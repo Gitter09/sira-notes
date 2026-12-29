@@ -23,5 +23,23 @@ import Foundation
         precondition(reply.sequence == 3 && reply.result.placements.count == 1)
         precondition(reply.result.placements[0].resolved_id == id && reply.result.placements[0].title == "Library")
         print("Swift: saved note and board, reopened placement at sequence 3")
+
+        let manifest = try String(contentsOfFile: "fixtures/capture-v1.json", encoding: .utf8)
+        _ = try library.saveCapture(manifestJson: manifest, stagedFiles: [], requestId: "swift-inbox")
+        let captures = try inboxPage(root: root.path, archived: false, offset: 0)
+        guard let capture = captures.first else { fatalError("Missing capture") }
+        let linked = try inboxProcess(root: root.path, id: capture.id, text: "Reviewed",
+                                      title: "From Inbox", noteId: nil, sourceId: nil)
+        let appended = try inboxProcess(root: root.path, id: capture.id, text: "More context",
+                                        title: "", noteId: id, sourceId: nil)
+        precondition(appended == id && linked != id)
+        let updated = try library.query(request: #"{"operation":"read","arguments":{"id":"\#(id)"}}"#)
+        precondition(updated.contains("Local first") && updated.contains("More context"))
+        for archived in [true, false] {
+            try inboxArchive(root: root.path, id: capture.id, archived: archived)
+            let items = try inboxPage(root: root.path, archived: archived, offset: 0)
+            precondition(items.first?.id == capture.id)
+        }
+        print("Swift: linked, appended, archived and restored a capture")
     }
 }

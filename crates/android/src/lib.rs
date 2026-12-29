@@ -7,6 +7,11 @@ use kernel::{CaptureManifest, Library, Receipt};
 
 uniffi::setup_scaffolding!();
 
+#[cfg(feature = "desktop")]
+mod inbox;
+#[cfg(feature = "desktop")]
+mod receiving;
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum BridgeError {
     #[error("{detail}")]

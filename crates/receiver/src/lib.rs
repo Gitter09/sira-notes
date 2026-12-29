@@ -1,4 +1,5 @@
 pub mod delivery;
+pub mod desktop;
 pub mod pairing;
 use anyhow::{Context, Result, ensure};
 use delivery::{Delivery, MirrorBody};
@@ -60,6 +61,14 @@ impl Receiver {
         socket: TcpStream,
         confirm: impl FnOnce(&str, &str) -> bool,
     ) -> Result<()> {
+        self.respond(socket, confirm).map(|_| ())
+    }
+
+    fn respond(
+        &mut self,
+        socket: TcpStream,
+        confirm: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<u16> {
         socket.set_read_timeout(Some(Duration::from_secs(15)))?;
         socket.set_write_timeout(Some(Duration::from_secs(15)))?;
         let mut stream = self.acceptor.accept(socket)?;
@@ -173,7 +182,19 @@ impl Receiver {
         }
         stream.flush()?;
         let _ = stream.shutdown();
-        Ok(())
+        if status != 200 && length.unwrap_or_default() > 0 {
+            // Early rejection can leave a TLS record in flight. Closing with unread
+            // TCP data resets the connection before the client sees the rejection.
+            let mut socket = stream.get_ref();
+            let _ = socket.shutdown(std::net::Shutdown::Write);
+            if socket
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .is_ok()
+            {
+                let _ = socket.read(&mut [0; 32 * 1024]);
+            }
+        }
+        Ok(status)
     }
     fn enroll(
         &mut self,
@@ -236,17 +257,9 @@ fn address() -> Result<Ipv4Addr> {
     }
 }
 
-pub fn run(
-    path: &Path,
-    pair: bool,
-    revoke: Option<String>,
-    bind: Option<Ipv4Addr>,
-    port: u16,
-    mirror: Option<&str>,
-) -> Result<()> {
+fn persistent_account(path: &Path, library: &str) -> Result<(std::fs::File, String)> {
     use std::fs::{File, OpenOptions};
     use std::os::unix::fs::OpenOptionsExt;
-    let library = kernel::Library::open(path)?.id()?;
     let marker = path.join(".receiver");
     let mut lock: File = OpenOptions::new()
         .read(true)
@@ -266,6 +279,34 @@ pub fn run(
         lock.sync_all()?;
     }
     let account = format!("{library}:{}", Uuid::parse_str(&instance)?);
+    Ok((lock, account))
+}
+
+fn register(daemon: &mdns_sd::ServiceDaemon, library: &str, ip: Ipv4Addr, port: u16) -> Result<()> {
+    let name = format!("Sira-{}", &library[..8]);
+    let properties = [("library_id", library)];
+    let service = mdns_sd::ServiceInfo::new(
+        "_learning._tcp.local.",
+        &name,
+        &format!("{name}.local."),
+        std::net::IpAddr::V4(ip),
+        port,
+        &properties[..],
+    )?;
+    daemon.register(service)?;
+    Ok(())
+}
+
+pub fn run(
+    path: &Path,
+    pair: bool,
+    revoke: Option<String>,
+    bind: Option<Ipv4Addr>,
+    port: u16,
+    mirror: Option<&str>,
+) -> Result<()> {
+    let library = kernel::Library::open(path)?.id()?;
+    let (_lock, account) = persistent_account(path, &library)?;
     let mut identity = Identity::load(&account)?;
     if let Some(origin) = revoke {
         identity.revoke(&origin)?;
@@ -287,20 +328,10 @@ pub fn run(
     let listener = TcpListener::bind((ip, port))?;
     let endpoint = format!("https://{}", listener.local_addr()?);
     let server = mdns_sd::ServiceDaemon::new();
-    if let Ok(d) = &server {
-        let name = format!("Sira-{}", &library[..8]);
-        let properties = [("library_id", library.as_str())];
-        let service = mdns_sd::ServiceInfo::new(
-            "_learning._tcp.local.",
-            &name,
-            &format!("{name}.local."),
-            std::net::IpAddr::V4(ip),
-            listener.local_addr()?.port(),
-            &properties[..],
-        )?;
-        if d.register(service).is_err() {
-            eprintln!("Bonjour unavailable; use the manual address.")
-        }
+    if let Ok(d) = &server
+        && register(d, &library, ip, listener.local_addr()?.port()).is_err()
+    {
+        eprintln!("Bonjour unavailable; use the manual address.")
     }
     eprintln!("Receiving at {endpoint} · Ctrl-C to stop");
     if let Some(text) = receiver.enrollment(&endpoint) {

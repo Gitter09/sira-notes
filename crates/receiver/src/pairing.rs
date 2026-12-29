@@ -28,6 +28,10 @@ impl Challenge {
             until: now + Duration::from_secs(300),
         }
     }
+    pub(crate) fn deadline(&self) -> Instant {
+        self.until
+    }
+
     pub fn take(&mut self, value: &str, now: Instant) -> bool {
         if now >= self.until || self.token.is_empty() || self.token != value {
             return false;

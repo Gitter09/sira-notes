@@ -8,7 +8,7 @@ edition.workspace = true
 libc = "0.2"
 kernel = { path = "../kernel" }
 anyhow = "1"
-openssl = "0.10"
+openssl = { version = "0.10", features = ["vendored"] }
 security-framework = "3"
 httparse = "1"
 mdns-sd = "0.17"
