@@ -62,7 +62,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.activity.ktx)
     implementation(libs.activity.compose)
-    implementation("androidx.work:work-runtime-ktx:2.10.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.mlkit.text.recognition)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
