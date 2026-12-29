@@ -61,3 +61,7 @@ Documented [checkpoint negotiation and recovery](architecture/sync.md#offline-re
 Updated [pairing steps](operations/devices.md), [session authorization](architecture/sync.md), [desktop bindings](reference/clients.md) and [Inbox review behavior](architecture/workspace.md#inbox-and-focus).
 
 Recorded the [in-app QR flow](operations/devices.md) and [physical approval and withdrawal checks](operations/verification.md#native-consent-and-review).
+
+## 2026-12-30 — Bundled SQLite upgrade checks
+
+Added [recovery verification guidance](operations/recovery.md#verifying-a-bundled-sqlite-upgrade) for upgrades that change the bundled SQLite build.

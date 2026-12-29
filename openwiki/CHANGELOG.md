@@ -178,3 +178,7 @@ A known checkpoint can now refresh ordinary text, reference and title edits with
 ## 2026-12-30 — In-app pairing and physical consent checks
 
 Android now scans a Mac enrollment offline with bundled ZXing, keeps the current orientation and previews the address before confirmation. Paste remains optional. Physical Android 17 direct Wi-Fi replay restored one capture with both media files. The native scan and authorized refresh succeeded. With the receiver still running, ending reads denied the next refresh without losing the cached capture. A Mac draft survived three refresh shortcuts. The first reported refresh failure was not reproduced; these checks cover the query API, not a Library screen.
+
+## 2026-12-30 — Bundled SQLite upgrade
+
+Enable rusqlite 0.44’s `fallible_uint` feature to retain checked integer conversions without changing query code, schema or formats. The receiver still maps SQLite’s disk-full error to HTTP 507. Use the [recovery runbook](operations/recovery.md#verifying-a-bundled-sqlite-upgrade) before release; compilation alone does not verify an upgraded library.

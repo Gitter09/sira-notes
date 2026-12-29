@@ -30,6 +30,12 @@ knowledge --library "$RECOVERED" restore "$SNAPSHOT"
 
 Backup pins a SQLite read snapshot and copies verified assets, including those referenced only by historical revisions. Do not copy the live SQLite file. Restore rejects SQLite journal sidecars, checks integrity, foreign keys and capture manifests, verifies assets, and migrates older snapshots in staging. It clears saved outbox destination bindings and retry state. Restore into a separate directory and inspect it before switching clients. Before upgrading an active library, close other writers and verify a backup.
 
+## Verifying a bundled SQLite upgrade
+
+The rusqlite 0.44 update replaces the bundled SQLite build. It does not change Sira's schema or backup and interchange formats. `cargo check --locked --tests` verifies Rust compilation, not compatibility with existing libraries.
+
+Before releasing the upgrade, use a disposable library created with the previous build. Include a searchable note and an attachment referenced by a historical revision. Open the library with the new build, verify search, write and reopen a note in WAL mode, then create a backup and restore into a separate directory. Also restore a snapshot made by the previous build. Check that restored attachments match their original digests and that library history and search still work. Verify interrupted writes and replay on disposable data, and build both native clients, including the macOS 14 target. Do not use a personal library for these checks.
+
 ## Offline interchange
 
 Use new directories for `JSONL`, `IMPORTED` and `MARKDOWN`.
