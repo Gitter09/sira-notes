@@ -1,0 +1,18 @@
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples only. Don't share private notes, transcripts, credentials, device identifiers, or library files.
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to learn or do?
+      description: Describe the workflow and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would make it easier?
+      description: Describe what success would look like for you.
+    validations:
+      required: true

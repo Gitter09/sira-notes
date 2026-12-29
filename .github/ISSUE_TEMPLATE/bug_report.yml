@@ -1,4 +1,5 @@
 name: Bug report
+labels: [bug]
 description: Report something that doesn't work as expected.
 body:
   - type: input

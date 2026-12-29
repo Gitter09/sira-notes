@@ -1,0 +1,16 @@
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples only, including in screenshots. Don't share private notes, transcripts, credentials, device identifiers, or library files.
+  - type: textarea
+    id: example
+    attributes:
+      label: What did you try with Sira?
+      description: Share a workflow or example others can learn from.
+    validations:
+      required: true
+  - type: textarea
+    id: takeaway
+    attributes:
+      label: What did you learn?
+      description: Share what worked or what you'd try differently.

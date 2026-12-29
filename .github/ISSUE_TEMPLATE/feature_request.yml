@@ -1,4 +1,5 @@
 name: Feature request
+labels: [enhancement]
 description: Tell us about a learning workflow Sira doesn't support yet.
 body:
   - type: textarea

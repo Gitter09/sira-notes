@@ -29,7 +29,13 @@ That’s what we’re building Sira for: a workspace where you can move between 
 
 No cloud account required. Pairing allows uploads, including queued captures. Separately enabling the Android mirror shares **all visible library text**, including saved conversations, for offline reading. Revoking access cannot erase a disconnected copy. [Backups and exports](openwiki/operations/recovery.md) are not a substitute for secure storage; exports are unencrypted.
 
-[Try the CLI](openwiki/quickstart.md#try-the-cli) · [Contribute](CONTRIBUTING.md) · [Report a problem or suggest a workflow](https://github.com/Gitter09/sira-notes/issues/new/choose)
+## Join the community
+
+[Ask a question](https://github.com/Gitter09/sira-notes/discussions/categories/q-a) · [Share your setup](https://github.com/Gitter09/sira-notes/discussions/categories/show-and-tell) · [Report a problem](SUPPORT.md) · [Contribute](CONTRIBUTING.md)
+
+Use synthetic examples when sharing your workspace. See our [code of conduct](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md).
+
+[Try the CLI](openwiki/quickstart.md#try-the-cli) · [Read the release history](CHANGELOG.md)
 
 ## License
 
