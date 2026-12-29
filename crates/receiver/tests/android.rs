@@ -55,6 +55,7 @@ fn android_delivery() -> anyhow::Result<()> {
         .stdout(Stdio::piped())
         .spawn()?;
     let mut requests = 0;
+    let mut pending = None;
     while child.try_wait()?.is_none() {
         if start.elapsed() > Duration::from_secs(120) {
             child.kill()?;
@@ -71,6 +72,10 @@ fn android_delivery() -> anyhow::Result<()> {
                     Ok(()) => {
                         requests += 1;
                         if let Some(origin) = paired {
+                            pending = Some(origin);
+                        } else if let Some(origin) = pending.take() {
+                            // The phone probes reads immediately after upload-only pairing.
+                            // Grant only after that response has been sent.
                             server.enable_mirror(&origin)?;
                         }
                     }

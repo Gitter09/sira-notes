@@ -250,6 +250,19 @@ fn mirror_requires_a_run_grant_for_the_active_pair() -> anyhow::Result<()> {
         (200, PHOTO.to_vec())
     );
 
+    server.disable_mirror();
+    assert_eq!(
+        post(&mut server, &client, &server_pin, &id, &asset, 0, b"")?.0,
+        403
+    );
+    assert_eq!(
+        phone
+            .query(kernel::ClientQuery::Search(json!({"text":"corrected"})))?
+            .result["items"][0]["id"],
+        note["block_id"]
+    );
+    server.enable_mirror(ORIGIN)?;
+
     let enrollment: Value = serde_json::from_str(&server.enrollment("https://localhost").unwrap())?;
     let pair = serde_json::to_vec(
         &json!({"origin_device": ORIGIN, "library_id": id, "token": enrollment["token"]}),

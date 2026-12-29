@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ import kotlinx.coroutines.withContext
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val OFFLINE = "Could not sync. Your captures stay on this phone. Check that your Mac is online and try again."
 private const val NETWORK_DENIED = "Local network access is needed to reach your Mac. You can enable it in Android settings."
+private const val LIBRARY_ACCESS = "On your Mac, open Inbox → Devices and choose Allow Library Access for this phone after verifying it."
 
 internal fun SyncOutcome.message(): String {
     val parts = mutableListOf<String>()
@@ -54,8 +57,9 @@ internal fun SyncOutcome.message(): String {
         Refresh.UPDATED -> parts += "Library mirror refreshed"
         Refresh.CLEANUP_PENDING -> parts += "Library refreshed. Old downloads still need cleanup."
         Refresh.PUBLICATION_UNCONFIRMED -> parts += "New library opened, but storage could not confirm the change. Sync again."
-        Refresh.REBUILD_REQUIRED -> parts += "Offline library needs a fresh copy. Allow library access on the Mac and sync again."
-        Refresh.DENIED -> parts += "Library access not granted"
+        Refresh.REBUILD_REQUIRED -> parts += "Offline library needs a fresh copy. $LIBRARY_ACCESS Then tap Sync now."
+        Refresh.DENIED -> parts += "Library access not granted. $LIBRARY_ACCESS Then tap Sync now."
+        Refresh.UNREACHABLE -> parts += "Could not reach the Mac. Keep Devices open with receiving on and check the Mac address."
         Refresh.FAILED -> parts += "Library mirror refresh failed"
         Refresh.SKIPPED -> Unit
     }
@@ -68,6 +72,8 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var peer by remember { mutableStateOf<Peer?>(null) }
     var enrollment by remember { mutableStateOf("") }
+    var phoneId by remember { mutableStateOf("") }
+    var fingerprint by remember(peer?.alias) { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Checking pairing…") }
     var busy by remember { mutableStateOf(false) }
@@ -116,6 +122,7 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
 
     LaunchedEffect(context) {
         try {
+            phoneId = withContext(Dispatchers.IO) { installationId(context) }
             peer = withContext(Dispatchers.IO) { PairDevice.load(context) }
             endpoint = peer?.endpoint.orEmpty()
             message = ""
@@ -124,6 +131,35 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
             throw cancelled
         } catch (_: Exception) {
             message = "Could not read pairing. Close Sync and try again."
+        }
+    }
+
+    LaunchedEffect(peer) {
+        val current = peer ?: return@LaunchedEffect
+        fingerprint = withContext(Dispatchers.IO) {
+            try {
+                val certificate = transferKeyStore().getCertificate(current.alias)
+                java.security.MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                    .joinToString("") { "%02x".format(it) }
+            } catch (_: Exception) {
+                "Fingerprint unavailable. Do not grant library access."
+            }
+        }
+    }
+
+    val address = remember(enrollment) { enrollmentAddress(enrollment.trim()) }
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val text = result.contents?.trim()
+        when {
+            text == null -> message = "Scan cancelled. You can also paste the enrollment."
+            enrollmentAddress(text) == null -> {
+                enrollment = ""
+                message = "Not a Sira pairing code. Scan the code in Mac Devices."
+            }
+            else -> {
+                enrollment = text
+                message = ""
+            }
         }
     }
 
@@ -137,19 +173,30 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (loaded) Text("Phone ID: $phoneId")
                 if (loaded && paired == null) {
-                    Text("Paste the enrollment from your Mac. After you tap Pair, confirm the request in the Mac terminal.")
-                    Text("Pairing and sending shares all pending captures with the selected Mac, including personal captures already saved on this phone.")
+                    Text("On your Mac, open Inbox → Devices → Start Receiving.")
+                    Button(enabled = !working, onClick = {
+                        enrollment = ""
+                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setOrientationLocked(false)
+                            .setPrompt("Fit the entire Mac QR code inside the frame")
+                            .setBeepEnabled(false).setBarcodeImageEnabled(false))
+                    }) { Text("Scan Mac QR code") }
                     OutlinedTextField(
                         value = enrollment,
                         onValueChange = { enrollment = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Mac enrollment") },
+                        label = { Text("Or paste Mac enrollment") },
                         enabled = !working,
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+                    if (address != null) {
+                        Text("Mac: $address")
+                        Text("Pairing sends all pending captures to this Mac. Match the phone ID and choose Allow Uploads on the Mac. Library access is separate.")
+                    }
                     Button(
                         onClick = {
                             withLocalNetwork {
@@ -157,7 +204,7 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                                 enrollment = ""
                                 runAction("Pairing…", "Could not pair or start sending. Check the Mac and try again.") {
                                     val saved = withContext(Dispatchers.IO) {
-                                        PairDevice.pair(context, code, installationId(context))
+                                        PairDevice.pair(context, code, phoneId)
                                     }
                                     peer = saved
                                     endpoint = saved.endpoint
@@ -166,10 +213,12 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = !working && enrollment.isNotBlank(),
+                        enabled = !working && address != null,
                     ) { Text("Pair and send pending captures") }
                 } else if (paired != null) {
                     Text("Paired Mac: ${paired.endpoint}")
+                    Text("Phone fingerprint: $fingerprint")
+                    Text("$LIBRARY_ACCESS This grants read access only for the current receiver run, separately from uploads. Offline copies already on this phone remain when the grant ends.")
                     Button(
                         onClick = {
                             withLocalNetwork {

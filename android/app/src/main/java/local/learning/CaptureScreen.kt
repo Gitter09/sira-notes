@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
 fun CaptureScreen(vm: CaptureViewModel, shareVersion: Int = 0) {
     var inboxShareVersion by rememberSaveable { mutableStateOf<Int?>(null) }
     val inbox = inboxShareVersion == shareVersion
-    var showSync by remember { mutableStateOf(false) }
+    var showSync by rememberSaveable { mutableStateOf(false) }
     if (showSync) SyncPanel(onDismiss = { showSync = false })
     val snackbar = remember { SnackbarHostState() }
     val focus = LocalFocusManager.current

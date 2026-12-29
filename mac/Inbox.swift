@@ -65,9 +65,15 @@ private struct AudioControls: NSViewRepresentable {
     @ViewState private var more = false
     @ViewState private var loading = false
     @ViewState private var error: String?
-    @ViewState private var receiving = false
-    @ViewState private var composing = false
+    @ViewState private var refreshPending = false
+    @ViewState private var sheet: Sheet?
+    @ViewState private var showingSheet = false
     @ViewState private var reviewing = false
+
+    private enum Sheet {
+        case devices
+        case compose(InboxItem)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -81,20 +87,40 @@ private struct AudioControls: NSViewRepresentable {
                     review(narrow: narrow)
                 }
             }
-        }.disabled(loading)
-        .task(id: archived) { await reload() }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshInbox)) { _ in
-            if !composing && !receiving && !loading { Task { await reload() } }
+        }.disabled(loading || sheet != nil)
+        .task {
+            refreshPending = true
+            await run()
         }
-        .sheet(isPresented: $receiving, onDismiss: { Task { await reload() } }) { ReceivingView(root: root) }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshInbox)) { _ in requestRefresh() }
+        .sheet(isPresented: $showingSheet, onDismiss: {
+            sheet = nil
+            requestRefresh()
+        }) {
+            switch sheet {
+            case .devices?: ReceivingView(root: root)
+            case let .compose(item)?: CaptureNote(root: root, sessions: sessions, item: item, open: open)
+            case nil: EmptyView()
+            }
+        }
+    }
+
+    private func present(_ content: Sheet) {
+        guard !loading, sheet == nil else { return }
+        sheet = content
+        showingSheet = true
     }
 
     private func queue(narrow: Bool) -> some View {
             VStack(spacing: 0) {
-                Picker("Captures", selection: $archived) {
+                Picker("Captures", selection: Binding(get: { archived }, set: { mode in
+                    guard mode != archived else { return }
+                    Task { await run { await loadPage(archived: mode) } }
+                })) {
                     Text("Inbox").tag(false)
                     Text("Archive").tag(true)
                 }.labelsHidden().pickerStyle(.segmented).padding(12)
+                if narrow { errorMessage }
                 List(selection: $selection) {
                     ForEach(items, id: \.id) { item in
                         VStack(alignment: .leading, spacing: 4) {
@@ -104,14 +130,14 @@ private struct AudioControls: NSViewRepresentable {
                             .contentShape(Rectangle()).tag(item.id)
                             .onTapGesture { selection = item.id; reviewing = narrow }
                     }
-                    if more { Button("Load More") { Task { await reload(append: true) } } }
+                    if more { Button("Load More") { Task { await run { await loadPage(archived: archived, append: true) } } } }
                 }.listStyle(.sidebar)
                 Divider()
                 HStack {
-                    Button { receiving = true } label: { Label("Devices", systemImage: "iphone") }
+                    Button { present(.devices) } label: { Label("Devices", systemImage: "iphone") }
                         .help("Pair a device or receive captures")
                     Spacer()
-                    Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }
+                    Button { requestRefresh() } label: { Image(systemName: "arrow.clockwise") }
                         .help("Refresh captures").accessibilityLabel("Refresh captures")
                 }.buttonStyle(.borderless).padding(14)
             }.frame(maxWidth: narrow ? .infinity : 238).background(.bar)
@@ -123,49 +149,70 @@ private struct AudioControls: NSViewRepresentable {
                     Button("Captures", systemImage: "chevron.left") { reviewing = false }
                         .buttonStyle(.borderless).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let error { Text(error).foregroundStyle(.red).textSelection(.enabled).padding() }
+                errorMessage
                 if let item = items.first(where: { $0.id == selection }) {
                     CaptureOriginal(root: root, library: sessions.library, item: item).id(item.id)
                     Divider()
                     HStack {
                         Button(archived ? "Restore" : "Archive", systemImage: archived ? "tray" : "archivebox") {
-                            Task { await archive(item) }
+                            Task { await run { await archive(item) } }
                         }
                         Spacer()
-                        Button("Write Note…") { composing = true }.keyboardShortcut(.return, modifiers: .command)
+                        Button("Write Note…") { present(.compose(item)) }.keyboardShortcut(.return, modifiers: .command)
                             .buttonStyle(.borderedProminent)
                     }.padding(16)
-                    .sheet(isPresented: $composing) {
-                        CaptureNote(root: root, sessions: sessions, item: item, open: open)
-                    }
                 } else if loading { ProgressView() }
                 else { ContentUnavailableView(items.isEmpty ? (archived ? "No archived captures" : "Inbox empty") : "Select a capture", systemImage: "tray") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func archive(_ item: InboxItem) async {
+    @ViewBuilder private var errorMessage: some View {
+        if let error { Text(error).foregroundStyle(.red).textSelection(.enabled).padding() }
+    }
+
+    private func requestRefresh() {
+        refreshPending = true
+        if !loading, sheet == nil { Task { await run() } }
+    }
+
+    private func run(_ operation: (() async -> Void)? = nil) async {
+        guard !loading, sheet == nil, operation != nil || refreshPending else { return }
         loading = true
         defer { loading = false }
+        await operation?()
+        while refreshPending && !Task.isCancelled {
+            refreshPending = false
+            await loadPage(archived: archived)
+        }
+    }
+
+    private func archive(_ item: InboxItem) async {
         do {
             try await sessions.library.archive(root: root, id: item.id, archived: !archived)
-            await reload()
+            await loadPage(archived: archived)
         } catch { self.error = String(describing: error) }
     }
 
-    private func reload(append: Bool = false) async {
-        loading = true
-        defer { loading = false }
-        error = nil
-        let previous = selection
-        if !append { items = []; more = false }
+    private func loadPage(archived mode: Bool, append: Bool = false) async {
         do {
-            let page = try await sessions.library.captures(root: root, archived: archived, offset: UInt32(items.count))
+            let page = try await sessions.library.captures(root: root, archived: mode, offset: append ? UInt32(items.count) : 0)
             guard !Task.isCancelled else { return }
-            let known = Set(items.map(\.id))
-            items += page.filter { !known.contains($0.id) }
+            if append {
+                let known = Set(items.map(\.id))
+                items += page.filter { !known.contains($0.id) }
+            } else {
+                items = page
+            }
+            archived = mode
             more = page.count == 50
-            selection = items.contains { $0.id == previous } ? previous : items.first?.id
-        } catch { self.error = String(describing: error) }
+            if !items.contains(where: { $0.id == selection }) {
+                if selection != nil { reviewing = false }
+                selection = items.first?.id
+            }
+            error = nil
+        } catch {
+            if !Task.isCancelled { self.error = String(describing: error) }
+        }
     }
 }
 

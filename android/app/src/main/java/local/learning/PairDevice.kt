@@ -17,11 +17,29 @@ import java.util.UUID
 
 data class Peer(val endpoint: String, val libraryId: String, val pin: String, val alias: String)
 
+// Preview and pairing accept the same local receiver format. Never open a scanned URL.
+private fun enrollmentDetails(text: String): JSONObject {
+    val details = JSONObject(text)
+    require(transferDigest.matches(details.getString("pin")))
+    require(details.getString("token").isNotBlank())
+    UUID.fromString(details.getString("library_id"))
+    receiverEndpoint(details.getString("endpoint"))
+    return details
+}
+
+internal fun enrollmentAddress(text: String): String? = try {
+    receiverEndpoint(enrollmentDetails(text).getString("endpoint"))
+} catch (_: JSONException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
+}
+
 object PairDevice {
     @Synchronized
     fun pair(context: Context, enrollment: String, origin: String): Peer {
         val details = try {
-            JSONObject(enrollment)
+            enrollmentDetails(enrollment)
         } catch (_: JSONException) {
             throw IllegalArgumentException("Invalid enrollment JSON")
         }
@@ -31,11 +49,8 @@ object PairDevice {
             details.getString("pin"),
             "learning-transfer-${UUID.randomUUID()}",
         )
-        require(transferDigest.matches(peer.pin)) { "Invalid receiver TLS pin" }
         val token = details.getString("token")
-        require(peer.libraryId.isNotBlank() && origin.isNotBlank() && token.isNotBlank()) {
-            "Incomplete pairing details"
-        }
+        require(origin.isNotBlank())
         val previous = load(context)
         try {
             KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {

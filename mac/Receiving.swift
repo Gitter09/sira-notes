@@ -13,8 +13,8 @@ struct ReceivingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Receive Captures").font(.title2)
-            Text("Paired phones can send captures to this Mac while receiving is on. They cannot read your library.")
+            Text("Devices").font(.title2)
+            Text("Paired phones can send captures while this window is open and receiving is on. Library access starts off each time.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -22,10 +22,34 @@ struct ReceivingView: View {
                 LabeledContent("Receiving at") {
                     Text(verbatim: status.endpoint).textSelection(.enabled)
                 }
+                if !status.phones.isEmpty {
+                    Divider()
+                    Text("Library access").font(.headline)
+                    Text("Match the phone ID and fingerprint in Android Sync. Access shares all visible text, conversations and revision history, with attachments on demand. Ending access stops new requests but keeps offline copies.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(status.phones, id: \.id) { phone in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: phone.origin)
+                                    Text(verbatim: phone.fingerprint)
+                                        .font(.system(.caption, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Button(phone.reading ? "End Library Access" : "Allow Library Access") {
+                                        setAccess(phone)
+                                    }
+                                    .disabled(!phone.reading && status.phones.contains(where: \.reading))
+                                }
+                                .textSelection(.enabled)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(height: status.phones.count == 1 ? 100 : 160)
+                }
                 if let request = status.request {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Approve this phone?").font(.headline)
-                        Text("Only approve if you just scanned the code on this phone.")
+                        Text("Check the phone ID in Android Sync before allowing uploads.")
                         LabeledContent("Device", value: request.origin)
                         Text("Certificate fingerprint").foregroundStyle(.secondary)
                         Text(verbatim: request.fingerprint)
@@ -37,12 +61,10 @@ struct ReceivingView: View {
                         }
                     }
                 } else if let enrollment = status.enrollment {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Pair a phone").font(.headline)
-                        Text("Scan this code in Sira on Android, then approve the request here. The code expires after five minutes; don’t share it.")
-                            .fixedSize(horizontal: false, vertical: true)
-                        PairingCode(payload: enrollment)
-                            .frame(maxWidth: .infinity)
+                    if status.phones.isEmpty {
+                        enrollmentCode(enrollment)
+                    } else {
+                        DisclosureGroup("Pair another phone") { enrollmentCode(enrollment) }
                     }
                 }
                 if let message = status.message {
@@ -111,6 +133,23 @@ struct ReceivingView: View {
         }
     }
 
+    private func enrollmentCode(_ enrollment: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("On Android, open Sira → Sync → Scan Mac QR code. This code expires in five minutes. Don’t share it.")
+                .fixedSize(horizontal: false, vertical: true)
+            PairingCode(payload: enrollment).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func setAccess(_ phone: ReceivingPhone) {
+        guard let session else { return }
+        do {
+            try setReceivingAccess(session: session, id: phone.id, allow: !phone.reading)
+            error = nil
+        } catch { self.error = receivingErrorMessage(error) }
+        status = receivingStatus(session: session)
+    }
+
     private func decide(_ request: ReceivingPairingRequest, approve: Bool) {
         guard let session else { return }
         do {
@@ -139,9 +178,7 @@ private struct PairingCode: View {
             if let image {
                 Image(decorative: image, scale: 1)
                     .interpolation(.none)
-                    .resizable()
-                    .frame(width: 224, height: 224)
-                    .padding(16)
+                    .padding(24)
                     .background(.white)
                     .accessibilityLabel("Phone pairing QR code")
             } else {
@@ -152,7 +189,13 @@ private struct PairingCode: View {
         .task(id: payload) {
             let filter = CIFilter.qrCodeGenerator()
             filter.message = Data(payload.utf8)
-            image = filter.outputImage.flatMap { CIContext().createCGImage($0, from: $0.extent) }
+            filter.correctionLevel = "L"
+            if let code = filter.outputImage {
+                // Keep modules on whole points and leave a white quiet zone on every side.
+                let scale = floor(300 / code.extent.width)
+                let scaled = code.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                image = CIContext().createCGImage(scaled, from: scaled.extent)
+            }
         }
     }
 }

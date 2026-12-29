@@ -51,3 +51,9 @@ Recorded [before and after measurements](project/status-and-evidence.md#after-in
 ## 2026-12-29 — Incremental edits
 
 Documented [checkpoint negotiation and recovery](architecture/sync.md#offline-recovery), [mixed-library costs](project/status-and-evidence.md#incremental-document-edits) and the sequence-range regression.
+
+## 2026-12-30 — Native read consent
+
+Updated [pairing steps](operations/devices.md), [session authorization](architecture/sync.md), [desktop bindings](reference/clients.md) and [Inbox review behavior](architecture/workspace.md#inbox-and-focus).
+
+Recorded the [in-app QR flow](operations/devices.md) and [physical approval and withdrawal checks](operations/verification.md#native-consent-and-review).
