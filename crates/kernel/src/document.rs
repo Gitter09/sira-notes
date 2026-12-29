@@ -374,6 +374,33 @@ fn revise_note(w: &Write<'_>, note: &str, expected: i64) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn append_note(w: &Write<'_>, id: &str, text: &str) -> Result<Value> {
+    if current(w, id)?.kind != "note" {
+        return Err(invalid("inbox destination must be a note"));
+    }
+    let version = w.version(id)?;
+    let count = child_count(w, id)?;
+    if count == 1 {
+        // Keep a single-block document editable by the native text editor.
+        let block: String =
+            w.db.query_row("SELECT id FROM blocks WHERE parent_id=?1", [id], |row| {
+                row.get(0)
+            })?;
+        let old = current(w, &block)?;
+        let previous = block_text(&old)?;
+        let combined = if previous.is_empty() {
+            text.to_owned()
+        } else {
+            format!("{previous}\n\n{text}")
+        };
+        revise_block(w, &block, w.version(&block)?, &combined, &saved_refs(&old)?)?;
+    } else {
+        new_block(w, id, count, "paragraph", text, &[])?;
+    }
+    revise_note(w, id, version)?;
+    result(w, id)
+}
+
 pub(crate) fn create(w: &Write<'_>, input: Value) -> Result<Value> {
     match serde_json::from_value(input)? {
         Create::Note {

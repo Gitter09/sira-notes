@@ -6,6 +6,7 @@ mod client;
 mod conversation;
 mod document;
 mod identity;
+mod inbox;
 mod interchange;
 mod knowledge;
 mod markdown;
@@ -17,6 +18,7 @@ mod store;
 mod views;
 
 pub use client::{ClientQuery, ClientReply};
+pub use inbox::InboxItem;
 pub use mirror::{Mirror, MirrorFeed};
 
 pub use capture::*;

@@ -222,7 +222,7 @@ impl Library {
                 tx.commit()?;
                 return Ok(result);
             }
-            "create" | "update" | "capture" | "relate" => {}
+            "create" | "update" | "capture" | "relate" | "inbox_process" => {}
             _ => return Err(invalid("unknown operation")),
         }
         let client_id = fields.remove("client_id");
@@ -382,6 +382,7 @@ fn mutation(op: &str, input: &Value) -> Result<Mutation> {
             _ => Err(invalid("unknown update action")),
         },
         "relate" => Ok(relation::relate),
+        "inbox_process" => Ok(crate::inbox::process),
         _ => Err(invalid("unknown mutation")),
     }
 }

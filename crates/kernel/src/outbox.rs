@@ -196,26 +196,7 @@ impl Library {
         if !inbox {
             return Err(Error::Conflict("capture is already filed".into()));
         }
-        let version = current
-            .checked_add(1)
-            .ok_or_else(|| Error::Corrupt("capture version exhausted".into()))?;
-        let seq = next_sequence(&tx)?;
-        actor(&tx, &client)?;
-        let revision = Uuid::now_v7().to_string();
-        insert_revision(&tx, &revision, id, version, seq, &client)?;
-        tx.execute(
-            "UPDATE objects SET current_revision = ?2, version = ?3, inbox = 0 WHERE id = ?1",
-            params![id, revision, version],
-        )?;
-        change(
-            &tx,
-            seq,
-            &client,
-            "file_capture",
-            id,
-            Some(current),
-            version,
-        )?;
+        let version = set_capture_inbox(&tx, &client, id, current, false)?;
         let result = SaveResult {
             id: id.into(),
             version,
@@ -223,6 +204,27 @@ impl Library {
         save_request(&tx, &client, request_id, &digest, &result)?;
         tx.commit()?;
         Ok(result)
+    }
+
+    pub fn inbox_archive(&mut self, id: &str, archived: bool) -> Result<()> {
+        let client = self.id()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let (version, inbox) = tx
+            .query_row(
+                "SELECT o.version, o.inbox FROM objects o JOIN captures c ON c.id=o.id
+             WHERE o.id=?1 AND o.trash_sequence IS NULL",
+                [id],
+                |row| Ok((row.get(0)?, row.get::<_, bool>(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| Error::NotFound("capture not found".into()))?;
+        if inbox == archived {
+            set_capture_inbox(&tx, &client, id, version, !archived)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn pending_transfers(&self) -> Result<Vec<String>> {
@@ -439,6 +441,33 @@ fn change(
         params![seq, actor, operation, id, old, new],
     )?;
     Ok(())
+}
+
+fn set_capture_inbox(
+    db: &Connection,
+    client: &str,
+    id: &str,
+    current: i64,
+    inbox: bool,
+) -> Result<i64> {
+    let version = current
+        .checked_add(1)
+        .ok_or_else(|| Error::Corrupt("capture version exhausted".into()))?;
+    let seq = next_sequence(db)?;
+    actor(db, client)?;
+    let revision = Uuid::now_v7().to_string();
+    insert_revision(db, &revision, id, version, seq, client)?;
+    db.execute(
+        "UPDATE objects SET current_revision=?2, version=?3, inbox=?4 WHERE id=?1",
+        params![id, revision, version, inbox],
+    )?;
+    let op = if inbox {
+        "restore_capture"
+    } else {
+        "file_capture"
+    };
+    change(db, seq, client, op, id, Some(current), version)?;
+    Ok(version)
 }
 
 fn insert_capture(
