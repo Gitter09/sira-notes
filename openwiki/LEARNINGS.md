@@ -45,6 +45,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 **A readable export is not necessarily a backup.** Markdown is for people; use supported snapshots or lossless interchange for restoration. Restore into a fresh destination and inspect historical references, relations and media hashes, not just row counts. Test migration with old fixtures and verify the pre-upgrade copy. A rebuildable index cannot reconstruct missing originals. [Recovery runbook](operations/recovery.md)
 
+**Compilation cannot verify a storage-engine upgrade.** When a bundled SQLite update changes Rust integer support, keep signed conversions checked at the database boundary. Verify rejection of negative values in unsigned fields and unsigned values above SQLite's signed maximum. Use the [recovery runbook](operations/recovery.md#verifying-a-bundled-sqlite-upgrade) for old-library and snapshot checks.
+
 ## Delivery and offline reading
 
 **A timeout is not proof that the receiver is down.** Android 17 denied LAN access while USB forwarding still worked. Check permission on the actual package, then route, listener and pairing. Test Wi-Fi without a reverse tunnel. Do not bypass pin validation. A fresh hotspot connection is not a roaming test. [Devices](operations/devices.md)

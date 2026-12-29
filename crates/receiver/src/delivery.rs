@@ -456,7 +456,7 @@ fn kernel_status(error: Error) -> u16 {
         Error::Sql(error)
             if error
                 .sqlite_error()
-                .is_some_and(|e| e.extended_code & 0xff == 13) =>
+                .is_some_and(|e| e.extended_code.get() & 0xff == 13) =>
         {
             507
         }

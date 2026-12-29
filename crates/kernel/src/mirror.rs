@@ -793,7 +793,7 @@ mod tests {
                         counter.fetch_add(1, Ordering::Relaxed);
                         false
                     }),
-                );
+                )?;
                 phone.apply(&delta)?;
                 work.push(ticks.load(Ordering::Relaxed));
                 let hits =
@@ -805,7 +805,7 @@ mod tests {
                     "title":"Edited","client_id":"scale","request_id":format!("edit-{i}")}),
                 )?;
                 ticks.store(0, Ordering::Relaxed);
-                for db in [&mac.conn, &phone.db] {
+                for db in [&mut mac.conn, &mut phone.db] {
                     let counter = ticks.clone();
                     db.progress_handler(
                         100,
@@ -813,12 +813,12 @@ mod tests {
                             counter.fetch_add(1, Ordering::Relaxed);
                             false
                         }),
-                    );
+                    )?;
                 }
                 let edit = feed.delta(&mac, &phone.checkpoint()?)?;
                 phone.apply(&edit)?;
                 edit_work.push(ticks.load(Ordering::Relaxed));
-                mac.conn.progress_handler(0, None::<fn() -> bool>);
+                mac.conn.progress_handler(0, None::<fn() -> bool>)?;
                 assert_eq!(
                     phone
                         .query(ClientQuery::Search(json!({"text":format!("Lookup{i}")})))?
