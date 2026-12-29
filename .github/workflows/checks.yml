@@ -21,23 +21,8 @@ jobs:
         with:
           args: --offline --include-fragments --no-progress './**/*.md'
           fail: true
-  adapters:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: adapters
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
   mac:
-    name: Rust workspace and native Mac
+    name: Rust, adapters and native Mac
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -48,6 +33,16 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Test adapters against the Mac CLI
+        run: |
+          cargo build --locked -p knowledge
+          cd adapters
+          npm ci
+          npm run typecheck
+          npm test
       - run: bash scripts/build-mac.sh
       - name: Smoke-test preview archives without uploading
         run: |
@@ -67,12 +62,13 @@ jobs:
           "$app" --check-restored
   android:
     name: Android verification app and instrumentation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
       - name: Select JDK 21 and install native targets
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"

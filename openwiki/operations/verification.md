@@ -31,7 +31,7 @@ sources:
 
 ## Choose the boundary
 
-Run only the relevant command from the repository root. The desktop smoke test needs Swift on macOS. Adapter tests require Node 22 and dependencies installed from the lockfile with `npm --prefix adapters ci`.
+Run only the relevant command from the repository root. The desktop smoke test needs Swift on macOS. For adapter tests, build the CLI first on macOS with `cargo build --locked -p knowledge`. Use Node 22 and install dependencies from the lockfile with `npm --prefix adapters ci`.
 
 ```sh
 cargo test -p kernel --test recall --test views
