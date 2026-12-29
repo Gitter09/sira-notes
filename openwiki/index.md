@@ -2,16 +2,19 @@
 okf_version: "0.2"
 ---
 
-# Sira — personal learning library
+# Sira — a learning workspace
 
-Save a passage on your phone. Connect it to a note or a conversation on your Mac. Later, search for the few words you remember and follow the evidence back to the source.
+**Learn the way you think.** The vision: sketch how a browser finds a website, ask an agent what the sketch misses, then explain it in your own words. Or start with the conversation and sketch afterward. The full workflow is not yet available.
+
+The source preview offers a sample-only Mac workspace, Android offline capture with an optional read-only mirror, reviewed agent excerpts and read-only MCP.
 
 **[Try it with a disposable library](quickstart.md)** · [What's implemented?](project/status-and-evidence.md) · [Where to change code](project/repository-map.md)
 
 ## Start with a task
 
-- **Use the Mac app:** [Build and launch](quickstart.md#try-the-native-mac-workspace) · [Commands and shortcuts](../docs/frontend.md) · [Review a capture](../docs/frontend.md#capture-review)
-- **Change Sira:** [Agent contract](../AGENTS.md) · [Design guide](../docs/design-guide.md) · [Checks by subsystem](operations/verification.md)
+- **Use the Mac preview:** [Build and launch](quickstart.md#try-the-native-mac-workspace) · [Commands and shortcuts](../docs/frontend.md) · [Review a capture](../docs/frontend.md#capture-review)
+- **Use Android:** [Build, capture and pair](operations/devices.md)
+- **Change Sira:** [Contributor setup](quickstart.md#contribute) · [Checks by subsystem](operations/verification.md) · [Design guide](../docs/design-guide.md)
 - **Understand a decision:** [Changelog](CHANGELOG.md) · [Learnings and regression checks](LEARNINGS.md) · [Product brief](../PRODUCT.md)
 
 ## Architecture

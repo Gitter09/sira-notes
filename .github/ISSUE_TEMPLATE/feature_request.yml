@@ -1,0 +1,17 @@
+name: Feature request
+description: Tell us about a learning workflow Sira doesn't support yet.
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What learning workflow can't you complete?
+      description: What are you trying to learn, where do you start, and where do you get stuck? Use a synthetic example if helpful.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would let you finish?
+      description: Describe the outcome you need and any workaround you use today.
+    validations:
+      required: true

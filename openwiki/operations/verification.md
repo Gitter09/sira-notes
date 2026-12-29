@@ -21,6 +21,8 @@ sources:
   - repo://mac/App.swift#L252-L277
   - repo://mac/App.swift#L329-L365
   - repo://mac/Checks.swift#L9-L24
+  - repo://scripts/test-commits.sh#L1-L24
+  - repo://docs/superpowers/specs/2026-12-29-public-repository-design.md#L3-L7
 ---
 
 # Verification and troubleshooting
@@ -66,6 +68,12 @@ SIRA_HOME="$WORKSPACE" "$SIRA" --exercise-workspace &&
 The self-test runs checks on scratch data, including phase-specific settings, retrieval and synthetic Inbox processing. The exercise checks native window and pane actions, including splits and mixed Inbox/editor tabs; the second launch verifies persisted workspace state. The exercise requires an empty, private temporary directory, which is no longer empty when the restore check starts. Never use a real library for either check.
 
 For manual verification, start a [disposable workspace](../quickstart.md#try-the-native-mac-workspace). Check Inbox splitting, keyboard focus and pane-level close, then move and reopen a split tab. For end-to-end pairing, use a physical phone and explicitly approve uploads on the Mac; inspect a real capture in Inbox. Neither the built-in checks nor the [earlier Wi-Fi harness](../project/status-and-evidence.md#what-has-run) verifies that Phase 3 phone-to-Inbox path.
+
+## Commit policy
+
+From the repository root, run [`sh scripts/test-commits.sh`](../../scripts/test-commits.sh). It uses a disposable Git repository to exercise `.githooks/commit-msg`, valid and malformed subjects, a breaking-change footer, an invalid PR title and a bad intermediate commit behind a valid tip. It does not check GitHub settings.
+
+The `.github/workflows/commits.yml` workflow is designed to report **Conventional Commits** on PRs to `main`, validating the title and every introduced commit using trusted base-branch code with read-only permissions and without executing contributor code. Observe it on a PR first, including title edits and force-pushes. Only then should a maintainer manually require PRs and the **Conventional Commits** check on `main`, preserve unrelated protections, and use rebase merging without requiring a second reviewer. Verify direct pushes are blocked. To roll back, remove the requirement before removing the workflow. This guide does not confirm live enforcement.
 
 ## Diagnose before resetting
 

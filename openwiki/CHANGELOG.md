@@ -124,3 +124,9 @@ Append chronologically. Do not rewrite an earlier decision when it changes; add 
 ## 2026-12-29 — Contributor contract and history backfill
 
 **Documentation.** Extended the existing wiki rather than creating a parallel manual. Added [AGENTS.md](../AGENTS.md), a [workspace guide](architecture/workspace.md), current native runbooks, this chronology and a [failure-oriented learning record](LEARNINGS.md). The original wiki log remains a record of documentation changes. Future entries belong here when behavior, decisions or evidence change.
+
+## 2026-12-29 — Public preview and commit policy
+
+**Decision.** Present Sira as a composable learning workspace, with the sketch–conversation–explanation workflow labeled as vision. Keep source-preview limits explicit and direct readers to the [quickstart](quickstart.md). Use Conventional Commits for new work without rewriting history.
+
+**Evidence and limits.** The [local regression check](../scripts/test-commits.sh) exercises Git hooks, titles and intermediate commits. The [verification runbook](operations/verification.md#commit-policy) covers GitHub activation separately: a passing local run does not prove remote protection.
