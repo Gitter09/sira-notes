@@ -16,10 +16,10 @@ fn inbox_returns_only_verified_local_media_paths() {
     assert_eq!(media[1].0, "audio/wav");
     let path = &media[0].1;
     assert_eq!(
-        std::fs::read(&path).unwrap(),
+        std::fs::read(path).unwrap(),
         std::fs::read(&originals[0]).unwrap()
     );
-    let mut bytes = std::fs::read(&path).unwrap();
+    let mut bytes = std::fs::read(path).unwrap();
     bytes[0] ^= 1;
     std::fs::write(path, bytes).unwrap();
     assert!(lib.inbox_media(&capture.id).is_err());
