@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,13 @@ pub struct Receipt {
     pub destination_library: String,
     pub manifest_digest: String,
     pub committed_sequence: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferStatus {
+    Pending,
+    Delivered,
+    Attention,
 }
 
 impl Library {
@@ -110,6 +120,38 @@ impl Library {
             [id],
             |r| r.get(0),
         )?)
+    }
+
+    pub fn transfer_statuses(
+        &self,
+        ids: &[String],
+        destination: Option<&str>,
+    ) -> Result<HashMap<String, TransferStatus>> {
+        if ids.len() > 50 {
+            return Err(Error::Invalid("at most 50 transfer IDs are allowed".into()));
+        }
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT capture_id, state, error_code,
+                    coalesce(destination_library != ?2, 0) FROM outbox
+             WHERE capture_id IN (SELECT value FROM json_each(?1))",
+        )?;
+        let rows = stmt.query_map(params![serde_json::to_string(ids)?, destination], |row| {
+            let state: String = row.get(1)?;
+            let reason: Option<String> = row.get(2)?;
+            let status = match (state.as_str(), reason.as_deref()) {
+                ("delivered", _) => TransferStatus::Delivered,
+                ("pending", None | Some("sending")) if !row.get::<_, bool>(3)? => {
+                    TransferStatus::Pending
+                }
+                _ => TransferStatus::Attention,
+            };
+            Ok((row.get(0)?, status))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn import_capture(
@@ -622,6 +664,62 @@ mod tests {
                 digest: hex::encode(Sha256::digest(b"note")),
             }],
         }
+    }
+
+    #[test]
+    fn transfer_statuses_reports_outbox_states_for_requested_ids() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut library = Library::init(temp.path().join("local")).unwrap();
+        let mut receiver = Library::init(temp.path().join("receiver")).unwrap();
+        let destination = receiver.id().unwrap();
+        let mut save = |request_id: &str| {
+            let mut manifest = capture();
+            manifest.assets.clear();
+            manifest.metadata = serde_json::json!({"comment": "offline note"});
+            library.save_capture(&manifest, &[], request_id).unwrap();
+            manifest
+        };
+        let pending = save("pending").id;
+        let sending = save("sending").id;
+        let attention = save("attention").id;
+        let delivered = save("delivered");
+        let unrelated = save("unrelated").id;
+        let missing = Uuid::now_v7().to_string();
+
+        for id in [&sending, &attention, &delivered.id] {
+            assert!(library.claim_transfer(id, &destination, false).unwrap());
+        }
+        library
+            .finish_attempt(&attention, Some("delivered".into()))
+            .unwrap();
+        let receipt = receiver.import_capture(&delivered, &[]).unwrap();
+        library.record_receipt(&receipt).unwrap();
+
+        let mut ids = vec![
+            pending.clone(),
+            sending.clone(),
+            attention.clone(),
+            delivered.id.clone(),
+        ];
+        ids.resize(50, missing);
+        assert_eq!(
+            library.transfer_statuses(&ids, Some(&destination)).unwrap(),
+            HashMap::from([
+                (pending, TransferStatus::Pending),
+                (sending, TransferStatus::Pending),
+                (attention, TransferStatus::Attention),
+                (delivered.id, TransferStatus::Delivered),
+            ]),
+        );
+        let other = Uuid::now_v7().to_string();
+        let changed = library.transfer_statuses(&ids, Some(&other)).unwrap();
+        assert_eq!(changed[&ids[1]], TransferStatus::Attention);
+        assert_eq!(changed[&ids[3]], TransferStatus::Delivered);
+        ids.push(unrelated);
+        assert!(matches!(
+            library.transfer_statuses(&ids, None),
+            Err(Error::Invalid(_))
+        ));
     }
 
     #[test]

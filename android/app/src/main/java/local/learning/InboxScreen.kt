@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -22,11 +23,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -38,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
 import java.io.FileInputStream
 import java.time.Instant
@@ -46,14 +50,46 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
+import uniffi.learning_bridge.Store
+import uniffi.learning_bridge.TransferStatus
 
 @Composable
 fun InboxScreen(vm: CaptureViewModel) {
     val playback = remember { InboxPlayback() }
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
+    val listState = rememberLazyListState()
+    var statuses by remember { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(context, lifecycle, listState) {
+        lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val visibleIds = snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.asSequence()
+                    .mapNotNull { it.key as? String }
+                    .take(50)
+                    .toList()
+            }
+            inboxStatusUpdates(visibleIds, TransferWorker.changes, TransferWorker.activeId) { ids ->
+                withContext(Dispatchers.IO) {
+                    try {
+                        val peer = PairDevice.load(context)
+                        val stored = Store.open(File(context.filesDir, "library").path).use {
+                            it.transferStatuses(ids, peer?.libraryId)
+                        }
+                        InboxTransferSnapshot(stored, peer != null)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        InboxTransferSnapshot(emptyMap(), null)
+                    }
+                }
+            }.collect { statuses = it }
+        }
+    }
     DisposableEffect(lifecycle, playback) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) playback.stop()
@@ -66,6 +102,7 @@ fun InboxScreen(vm: CaptureViewModel) {
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -74,23 +111,7 @@ fun InboxScreen(vm: CaptureViewModel) {
             item { Text("Nothing saved on this phone yet.", style = MaterialTheme.typography.bodyLarge) }
         }
         items(vm.items.asReversed(), key = { it.id }) { item ->
-            val syncStatus by produceState("Checking…", context, item.id) {
-                do {
-                    value = try {
-                        TransferWorker.status(context, item.id)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        "Status unavailable"
-                    }
-                    val refresh = when (value) {
-                        "Sending" -> 1_000L
-                        "Pending" -> 5_000L
-                        else -> break
-                    }
-                    delay(refresh)
-                } while (true)
-            }
+            val syncStatus = statuses[item.id] ?: "Checking…"
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     remember(item.created) { inboxDate(item.created) },
@@ -173,6 +194,33 @@ fun InboxScreen(vm: CaptureViewModel) {
                 ) { Text("Cancel") }
             },
         )
+    }
+}
+
+internal data class InboxTransferSnapshot(
+    val stored: Map<String, TransferStatus>,
+    val paired: Boolean?,
+)
+
+internal fun inboxStatusUpdates(
+    visibleIds: Flow<List<String>>,
+    changes: StateFlow<Long>,
+    activeId: StateFlow<String?>,
+    load: suspend (List<String>) -> InboxTransferSnapshot,
+): Flow<Map<String, String>> = combine(visibleIds, changes) { ids, _ ->
+    ids to if (ids.isEmpty()) null else load(ids)
+}.combine(activeId) { (ids, snapshot), active ->
+    val paired = snapshot?.paired
+    ids.associateWith { id ->
+        val status = snapshot?.stored?.get(id)
+        when {
+            status == TransferStatus.DELIVERED -> "Delivered to Mac"
+            status == null || paired == null -> "Status unavailable"
+            !paired -> "Unpaired"
+            id == active -> "Sending"
+            status == TransferStatus.ATTENTION -> "Needs attention"
+            else -> "Pending"
+        }
     }
 }
 

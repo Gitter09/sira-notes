@@ -23,11 +23,12 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
 
-class TransferRejected(message: String) : IOException(message)
+class TransferRejected(message: String, val identity: Boolean = false) : IOException(message)
 internal class InventoryRequired : IOException("Mirror checkpoint expired")
 
 object TransferClient {
-    fun send(peer: Peer, manifest: String, assets: File): String = protocol {
+    fun send(peer: Peer, manifest: String, assets: File, checkCurrent: () -> Unit = {}): String = protocol {
+        checkCurrent()
         val client = Client(peer)
         val offer = client.json("POST", "/v1/offers", manifest)
         offer.optJSONObject("receipt")?.let { return@protocol it.toString() }
@@ -44,10 +45,12 @@ object TransferClient {
             }
             val asset = File(assets, digest)
             if (!asset.isFile) throw TransferRejected("A local capture attachment is missing")
+            checkCurrent()
             client.request("PUT", "/v1/offers/$id/assets/$digest", "application/octet-stream", asset.length()) { output ->
                 asset.inputStream().use { it.copyTo(output) }
             }
         }
+        checkCurrent()
         client.json("POST", "/v1/offers/$id/commit", "").getJSONObject("receipt").toString()
     }
 
@@ -80,7 +83,7 @@ object TransferClient {
     } catch (error: JSONException) {
         throw IOException("Invalid transfer JSON", error)
     } catch (error: GeneralSecurityException) {
-        throw IOException("Could not open the paired TLS identity", error)
+        throw TransferRejected("Could not open the paired TLS identity", identity = true).apply { initCause(error) }
     }
 
     private class Client(private val peer: Peer) {
@@ -89,7 +92,7 @@ object TransferClient {
             .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         private val factory = SSLContext.getInstance("TLS").apply {
             val entry = transferKeyStore().getEntry(peer.alias, null) as? KeyStore.PrivateKeyEntry
-                ?: throw TransferRejected("Pair again: the phone TLS identity is missing")
+                ?: throw TransferRejected("Pair again: the phone TLS identity is missing", identity = true)
             init(arrayOf(Identity(peer.alias, entry)), arrayOf(object : X509TrustManager {
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
@@ -162,7 +165,7 @@ object TransferClient {
                 if (allowForbidden && status == 403) return null
                 if (path == "/v1/mirror" && status == 428) throw InventoryRequired()
                 when (status) {
-                    403 -> throw TransferRejected("Receiver rejected this pairing; pair again")
+                    403 -> throw TransferRejected("Receiver rejected this pairing; pair again", identity = true)
                     409 -> throw TransferRejected("Receiver reported a capture conflict")
                     507 -> throw TransferRejected("Receiver is out of storage")
                     400, 413, 415, 422 -> throw TransferRejected("Receiver rejected the capture (HTTP $status)")

@@ -150,3 +150,7 @@ Fourteen version-update branches competed for review. [Limit concurrent version 
 ## 2026-12-30 — CI runner setup and branch retention
 
 Keep checkout, Node and Android setup pinned to reviewed commits after Dependabot retired the grouped update. The adapter runtime remains Node 22. GitHub deletes merged heads, but several closed Dependabot branches remained. [Branch cleanup](operations/verification.md#pull-request-checks-and-preview-drafts) deletes only unchanged, unused bot heads without checking out PR code. The preview draft still requires a manual run.
+
+## 2026-12-29 — Independent Android sync results
+
+An upload failure no longer prevents an authorized manual library refresh. Inbox observes visible delivery states instead of polling each row. [Transfer cases](../android/app/src/androidTest/java/local/learning/TransferTest.kt) distinguish retry, denial and cancellation; the real receiver case requires separate device authorization. No schema or permission expansion.

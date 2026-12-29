@@ -23,7 +23,9 @@ sources:
 
 **Mac → Android: read-only mirror.** Pairing alone grants uploads, not reads. `receive --mirror "$ORIGIN"` opts one active pairing into reads for that receiver run. The TLS client certificate pin and destination library must match the grant; revocation blocks future access, and re-pairing does not inherit the grant. Mirror access shares the entire visible text library, including saved conversations, history, evidence and attachment descriptors, not just the phone's captures.
 
-Manual sync refreshes the mirror even when there is nothing to upload. After bootstrap, a checkpoint requests changed rows and removals. If the receiver no longer recognizes the checkpoint after restart or a lost reply, Android retries with a digest inventory. Limits are 32 MiB for the inventory and 64 MiB per delta, including bootstrap. Invalid or interrupted refreshes leave the previous snapshot readable.
+**Sync now** reports delivery and library refresh separately. A pending upload can retry in the background while an authorized refresh succeeds, even with nothing delivered. Cancellation, a changed pairing or an identity failure stops the run before refresh. Background work only uploads. Inbox reads visible capture statuses together on resume and transfer or pairing changes. Only the capture actively uploading shows Sending; an interrupted claim is pending, not delivered.
+
+After bootstrap, a checkpoint requests changed rows and removals. If the receiver no longer recognizes the checkpoint after restart or a lost reply, Android retries with a digest inventory. Limits are 32 MiB for the inventory and 64 MiB per delta, including bootstrap. Invalid or interrupted refreshes leave the previous snapshot readable.
 
 Attachments are fetched by digest on demand (up to 256 MiB) and verified before caching. Removals reach the phone on successful refresh. Forgetting or replacing a pairing removes the mirror and downloaded files, not phone originals. Stopping or revoking the receiver cannot erase data already on an offline phone.
 

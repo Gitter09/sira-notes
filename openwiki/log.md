@@ -35,3 +35,7 @@ Linked the [identity guide](../docs/brand-guidelines.md) from the index and docu
 Documented the [version-update queue and separate security updates](operations/verification.md#pull-request-checks-and-preview-drafts).
 
 Updated [CI setup and branch retention](operations/verification.md#pull-request-checks-and-preview-drafts) after the grouped Actions PR was retired.
+
+## 2026-12-29 — Android sync results
+
+Documented [separate delivery and refresh outcomes](architecture/sync.md) and when the phone updates Inbox status.

@@ -39,6 +39,26 @@ private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val OFFLINE = "Could not sync. Your captures stay on this phone. Check that your Mac is online and try again."
 private const val NETWORK_DENIED = "Local network access is needed to reach your Mac. You can enable it in Android settings."
 
+internal fun SyncOutcome.message(): String {
+    val parts = mutableListOf<String>()
+    if (delivered > 0) parts += "Delivered to Mac: $delivered"
+    when (delivery) {
+        Delivery.COMPLETE -> if (delivered == 0) parts += "No pending captures"
+        Delivery.ATTENTION -> parts += "Needs attention — check Inbox"
+        Delivery.RETRY -> parts += "Pending — check the Mac receiver and your local network"
+        Delivery.IDENTITY -> parts += "Check the Mac identity and pair again"
+        Delivery.CHANGED -> parts += "Pairing changed"
+        Delivery.UNPAIRED -> parts += "Unpaired"
+    }
+    when (refresh) {
+        Refresh.UPDATED -> parts += "Library mirror refreshed"
+        Refresh.DENIED -> parts += "Library access not granted"
+        Refresh.FAILED -> parts += "Library mirror refresh failed"
+        Refresh.SKIPPED -> Unit
+    }
+    return parts.joinToString(" · ")
+}
+
 @Composable
 internal fun SyncPanel(onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -151,7 +171,7 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                         onClick = {
                             withLocalNetwork {
                                 runAction("Syncing…", OFFLINE) {
-                                    TransferWorker.syncNow(context).ifBlank { OFFLINE }
+                                    TransferWorker.syncNow(context).message()
                                 }
                             }
                         },
