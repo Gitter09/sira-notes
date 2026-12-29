@@ -51,6 +51,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 **A missing acknowledgment is not a missing commit.** Drop the reply after the receiver commits. The phone should retry; the Mac should have one capture, not two. Confirm receipt identity and restore both assets. Keep “saved locally” distinct from “delivered.” [Delivery architecture](architecture/sync.md)
 
+**A clean runner has no local build products.** The adapter host test launches `target/debug/knowledge`; build the CLI on macOS before running the Node suite. Provision Android command-line tools before using `sdkmanager` rather than relying on the runner image’s PATH. See [verification](operations/verification.md).
+
 **A paired phone is not automatically a library reader.** Upload success and an empty mirror can both be correct. Check the separate read grant and manual sync. Authorization covers more than the phone's own submissions. Revocation stops future access; it cannot remotely erase an offline copy. Never clear app storage casually: unsent originals live there too.
 
 **Measure the request as well as the response.** Returning one edited row still wastes bandwidth if the client uploads the whole inventory each time. Exercise bootstrap, a one-edit delta, receiver restart, lost response and fallback. Interrupt a refresh or simulate full storage: the previous snapshot must remain readable. A descriptor is not a downloaded asset. [Verification cases](operations/verification.md#choose-the-boundary)
