@@ -3,12 +3,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 output="$PWD/target/mac-client"
 host=$(rustc -vV | sed -n 's/^host: //p')
-build="$output/$host/debug"
+build="$PWD/target/debug"
 mkdir -p "$output/swift"
-cargo rustc --locked -p android-bridge --lib --crate-type staticlib --features desktop --target "$host" --target-dir "$output"
-cargo run --locked -p android-bridge --features bindgen --bin uniffi-bindgen --target "$host" --target-dir "$output" -- \
+# Build bundled SQLite and OpenSSL for the same minimum OS as Swift.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+export CFLAGS="${CFLAGS:-} -mmacosx-version-min=14.0"
+cargo rustc --locked -p android-bridge --lib --crate-type staticlib --features desktop --target-dir "$PWD/target"
+cargo run --locked -p android-bridge --features bindgen --bin uniffi-bindgen --target-dir "$PWD/target" -- \
     generate --library "$build/liblearning_bridge.a" --language swift --out-dir "$output/swift" --no-format
-swiftc -parse-as-library -I "$output/swift" -Xcc "-fmodule-map-file=$output/swift/learning_bridgeFFI.modulemap" \
-    "$build/liblearning_bridge.a" -framework Security -liconv "$output/swift/learning_bridge.swift" \
+arch="${host%%-*}"
+[[ "$arch" != aarch64 ]] || arch=arm64
+swift_args=(-swift-version 5 -target "$arch-apple-macos14.0" -parse-as-library
+    -I "$output/swift" -Xcc "-fmodule-map-file=$output/swift/learning_bridgeFFI.modulemap"
+    "$build/liblearning_bridge.a" -framework Security -liconv "$output/swift/learning_bridge.swift")
+swiftc "${swift_args[@]}" \
     crates/android/tests/DesktopClient.swift -o "$output/desktop-client-test"
 "$output/desktop-client-test"
+
+app="$output/Sira.app"
+mkdir -p "$app/Contents/MacOS"
+swiftc "${swift_args[@]}" mac/*.swift -o "$app/Contents/MacOS/Sira"
+cp mac/Info.plist "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
