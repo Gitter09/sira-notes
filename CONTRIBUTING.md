@@ -13,7 +13,7 @@ Search [issues](https://github.com/Gitter09/sira-notes/issues?q=is%3Aissue) and 
 - **Have a small fix?** A focused patch for a typo, broken example or reproducible bug can go straight to a PR.
 - **Proposing a bigger change?** For a new workflow, redesign, storage migration or permission change, open an issue first. Describe what you're trying to learn, where the current tools fall short and what success looks like. Compare it with the [product direction](PRODUCT.md) before building.
 
-Use invented examples. Keep personal notes, transcripts, device identifiers, credentials and library files out of issues, screenshots and commits. Don't post vulnerability details publicly.
+Use invented examples. Keep personal notes, transcripts, device identifiers, credentials and library files out of issues, screenshots and commits. [Report vulnerabilities privately](SECURITY.md). Follow the [code of conduct](CODE_OF_CONDUCT.md) and see [Support](SUPPORT.md) for questions and early ideas.
 
 ## Set up locally
 
