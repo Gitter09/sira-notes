@@ -48,6 +48,17 @@ Both sizes fit the existing caps. Bootstrap took about 81 times longer for ten t
 
 Android 17 emulator instrumentation verified cleanup-pending results and reopening through generated Kotlin bindings. The physical pairing test was skipped. The Swift smoke client built and ran using `CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=true` for host build dependencies. Neither check simulated actual device power loss.
 
+### After indexing the mirror and grouping search aliases
+
+On 2026-12-29 the same local workload was repeated after the [Phase 0.2 baseline](#offline-mirror-measurements) at `3e4ea0b`. Request and response byte counts were identical in all six cases.
+
+| Objects | Bootstrap | One title edit | Receiver restart | Peak RSS |
+|---|---|---|---|---|
+| 1,000 | 28.2 ms | 9.2 ms | 8.0 ms | 14,876,672 B |
+| 10,000 | 314.3 ms | 132.0 ms | 70.5 ms | 53,723,136 B |
+
+The 10,000-object bootstrap was 32.8× faster. This is a single run per size, not a latency guarantee. The one-edit path still scans the source projection and verifies a full inventory; 56.4 ms of its 132.0 ms preceded application. Treat the small changes in edit and fallback times as inconclusive. The bootstrap timer excludes fixture creation and opening the mirror, including first-time index creation on a populated older mirror.
+
 ## Native Mac scope
 
 - **Phase 0 — Workspace and editor:** nested splits, multiple windows, independent pane selection and scroll positions, and shared document sessions with autosave, undo and failed-save recovery. Only single-block notes are editable; Vim is an experimental subset, and rich formatting stays in a local sidecar.

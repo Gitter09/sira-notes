@@ -158,3 +158,7 @@ An upload failure no longer prevents an authorized manual library refresh. Inbox
 ## 2026-12-29 — Offline mirror recovery
 
 Preserve readable snapshots through compatible upgrades and stage incompatible replacements only after an authorized response. A stale download that cannot be removed no longer makes a committed refresh look like a rollback. [Recovery checks](../crates/kernel/tests/mirror.rs) cover synthetic versions, interrupted publication, cleanup and transfer caps. These are not hardware power-loss tests.
+
+## 2026-12-29 — Faster offline library bootstrap
+
+Removed repeated scans during reference checks and alias indexing. The [local 10,000-object bootstrap](project/status-and-evidence.md#after-indexing-the-mirror-and-grouping-search-aliases) fell from 10.32 s to 314 ms with unchanged wire sizes. Incremental work remains sensitive to total library size. No device latency claim.

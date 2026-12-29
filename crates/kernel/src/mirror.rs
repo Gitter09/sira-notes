@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs::{self, File},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
@@ -206,17 +206,17 @@ impl MirrorFeed {
             return Err(bad());
         }
         let supplied: Inventory;
-        let inv = if bytes.first() == Some(&b'"') {
+        let (inv, checkpoint) = if bytes.first() == Some(&b'"') {
             let checkpoint: String = serde_json::from_slice(bytes)?;
-            &self
+            let (_, cached) = self
                 .latest
                 .as_ref()
                 .filter(|(key, _)| key == &checkpoint)
-                .ok_or_else(|| Error::NotFound("inventory required".into()))?
-                .1
+                .ok_or_else(|| Error::NotFound("inventory required".into()))?;
+            (cached, Some(checkpoint))
         } else {
             supplied = serde_json::from_slice(bytes)?;
-            &supplied
+            (&supplied, None)
         };
         if inv.format != FORMAT {
             return Err(Error::Unsupported("mirror format".into()));
@@ -229,7 +229,10 @@ impl MirrorFeed {
         if library != inv.library || sequence < inv.sequence {
             return Err(mismatch());
         }
-        let base = fingerprint(inv)?;
+        let base = match checkpoint {
+            Some(key) => key,
+            None => fingerprint(inv)?,
+        };
         if self.latest.as_ref().is_some_and(|(key, _)| key == &base) && sequence == inv.sequence {
             return Ok(serde_json::to_vec(&Delta {
                 format: FORMAT,
@@ -250,14 +253,14 @@ impl MirrorFeed {
             ))?;
             let mut rows = stmt.query([])?;
             while let Some(r) = rows.next()? {
-                let row: String = r.get(0)?;
-                let key = digest(i, &row);
+                let row = r.get_ref(0)?.as_str().map_err(|_| bad())?;
+                let key = digest(i, row);
                 if !inv.hashes.contains(&key) {
                     size += row.len();
                     if size > DELTA_LIMIT {
                         return Err(bad());
                     }
-                    add.push((i, row));
+                    add.push((i, row.to_owned()));
                 }
                 hashes.insert(key);
             }
@@ -390,6 +393,13 @@ impl Mirror {
                 "offline library needs an authorized refresh".into(),
             ));
         }
+        // Deferred foreign keys probe these child rows for every parent inserted.
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS mirror_change_object ON changes(object_id);
+             CREATE INDEX IF NOT EXISTS mirror_created ON objects(created_sequence);
+             CREATE INDEX IF NOT EXISTS mirror_trashed ON objects(trash_sequence) WHERE trash_sequence IS NOT NULL;
+             CREATE INDEX IF NOT EXISTS mirror_revision_seq ON revisions(seq);",
+        )?;
         tx.commit()?;
         db.execute_batch("CREATE TEMP VIEW offline_revision_assets AS SELECT * FROM revision_assets JOIN cached USING(digest);
             CREATE TEMP TABLE search_changes(id TEXT PRIMARY KEY);")?;
@@ -553,7 +563,8 @@ impl Mirror {
                 return Err(bad());
             }
         }
-        let mut inserts = BTreeMap::new();
+        let mut inserts = [const { None }; TABLES.len()];
+        let mut track = tx.prepare_cached("INSERT INTO mirror_rows VALUES (?,?,?)")?;
         for (i, row) in delta.add {
             let table = TABLES.get(i).ok_or_else(bad)?.0;
             let values: Vec<Value> = serde_json::from_str(&row)?;
@@ -569,16 +580,18 @@ impl Mirror {
                     _ => Err(bad()),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let sql = inserts.entry(i).or_insert_with(|| {
-                format!(
-                    "INSERT INTO {table} VALUES ({})",
-                    vec!["?"; fields.len()].join(",")
-                )
-            });
-            let rowid = tx.prepare_cached(sql)?.insert(params_from_iter(fields))?;
-            tx.prepare_cached("INSERT INTO mirror_rows VALUES (?,?,?)")?
-                .execute((digest(i, &row), i, rowid))?;
+            let stmt = match &mut inserts[i] {
+                Some(stmt) => stmt,
+                slot => {
+                    let values = vec!["?"; fields.len()].join(",");
+                    slot.insert(tx.prepare(&format!("INSERT INTO {table} VALUES ({values})"))?)
+                }
+            };
+            let rowid = stmt.insert(params_from_iter(fields))?;
+            track.execute((digest(i, &row), i, rowid))?;
         }
+        drop(track);
+        drop(inserts);
         tx.execute("UPDATE library SET seq=?", [delta.sequence])?;
         let after = serde_json::to_vec(&inventory(&tx)?)?;
         if hash(&after) != delta.target || after.len() > INVENTORY_LIMIT {
@@ -660,6 +673,53 @@ impl Mirror {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn bootstrap_sql_work_scales_with_projection_size() -> Result<()> {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        let dir = tempfile::tempdir()?;
+        let mut mac = Library::init(dir.path().join("mac"))?;
+        let mut work = Vec::new();
+        for i in 1..=512 {
+            let concept = mac.operate(
+                "create",
+                json!({"kind":"concept","title":format!("Resolver {i}"),
+                "client_id":"scale","request_id":i.to_string()}),
+            )?;
+            if i % 8 == 0 {
+                mac.operate(
+                    "update",
+                    json!({"action":"alias","id":concept["id"],"spelling":format!("Lookup{i}"),
+                    "client_id":"scale","request_id":format!("alias-{i}")}),
+                )?;
+            }
+            if i == 128 || i == 512 {
+                let mut phone = Mirror::open(&dir.path().join(i.to_string()), &mac.id()?)?;
+                let delta = MirrorFeed::default().delta(&mac, &phone.inventory()?)?;
+                // Count VM instructions, not time: a full scan per record grows 16x here.
+                let ticks = Arc::new(AtomicUsize::new(0));
+                let counter = Arc::clone(&ticks);
+                phone.db.progress_handler(
+                    1000,
+                    Some(move || {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                        false
+                    }),
+                );
+                phone.apply(&delta)?;
+                work.push(ticks.load(Ordering::Relaxed));
+                let hits =
+                    phone.query(ClientQuery::Search(json!({"text":format!("Lookup{i}")})))?;
+                assert_eq!(hits.result["items"][0]["id"], concept["id"]);
+            }
+        }
+        assert!(work[0] > 0 && work[1] < work[0] * 6, "SQL work: {work:?}");
+        Ok(())
+    }
 
     #[test]
     fn storage_full_rolls_back_deletions_and_checkpoint_before_retry() -> Result<()> {

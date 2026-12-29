@@ -28,6 +28,8 @@ sources:
 
 After bootstrap, a checkpoint requests changed rows and removals. If the receiver no longer recognizes the checkpoint after restart or a lost reply, Android retries with a digest inventory. Limits are 32 MiB for the inventory and 64 MiB per delta, including bootstrap. Invalid or interrupted refreshes leave the previous snapshot readable.
 
+Mirror-only indexes are created transactionally on open, including for existing snapshots. They speed up deferred reference checks without changing the wire format. Search groups aliases once per batch. A recognized checkpoint with unchanged sequence reuses the cached fingerprint; a source edit still requires a full projection scan. See [measured costs](../project/status-and-evidence.md#after-indexing-the-mirror-and-grouping-search-aliases).
+
 Attachments are fetched by digest on demand (up to 256 MiB) and verified before caching. Removals reach the phone on successful refresh. Forgetting or replacing a pairing removes the mirror and downloaded files, not phone originals. Stopping or revoking the receiver cannot erase data already on an offline phone.
 
 ## Offline recovery

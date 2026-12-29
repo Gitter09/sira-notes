@@ -17,3 +17,6 @@ thiserror = "2"
 time = { version = "0.3", features = ["parsing"] }
 url = "2"
 uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.37", features = ["hooks"] }
