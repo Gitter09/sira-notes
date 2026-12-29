@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none" role="img" aria-label="Sira macOS App Icon Light">
+  <defs>
+    <linearGradient id="bg-light" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFEFB"/>
+      <stop offset="100%" stop-color="#EFEFE9"/>
+    </linearGradient>
+    <filter id="drop-light" x="60" y="80" width="904" height="904" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#222421" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg-light)" filter="url(#drop-light)"/>
+  <rect x="102" y="102" width="820" height="820" rx="183" stroke="#222421" stroke-opacity="0.08" stroke-width="4"/>
+  <g transform="translate(208, 208) scale(9.5)">
+    <path d="M10 19C10 13.477 14.477 9 20 9H49.5C51.985 9 54 11.015 54 13.5V17C54 19.485 51.985 21.5 49.5 21.5H26.5C23.739 21.5 21.5 23.739 21.5 26.5V29.5C21.5 31.709 19.709 33.5 17.5 33.5H14C11.791 33.5 10 31.709 10 29.5V19Z" fill="#35634D"/>
+    <path d="M54 45C54 50.523 49.523 55 44 55H14.5C12.015 55 10 52.985 10 50.5V47C10 44.515 12.015 42.5 14.5 42.5H37.5C40.261 42.5 42.5 40.261 42.5 37.5V34.5C42.5 32.291 44.291 30.5 46.5 30.5H50C52.209 30.5 54 32.291 54 34.5V45Z" fill="#222421"/>
+    <circle cx="32" cy="32" r="5" fill="#35634D"/>
+  </g>
+</svg>

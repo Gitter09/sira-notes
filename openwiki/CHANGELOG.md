@@ -138,3 +138,7 @@ The [contributor guide](../CONTRIBUTING.md) now covers non-code help, focused ve
 ## 2026-12-29 — Community support and preview checks
 
 GitHub now routes questions and examples to Discussions and accepts private vulnerability reports. The [support guide](../SUPPORT.md) distinguishes those paths from public bugs. The [verification runbook](operations/verification.md#pull-request-checks-and-preview-drafts) separates hosted checks and versioned draft archives from physical device evidence and publication. The root changelog is for readers; this log retains engineering decisions.
+
+## 2026-12-30 — Repository artwork
+
+The [brand guide](../docs/brand-guidelines.md) separates the mark-led share card from the README’s split-workspace preview. Both use the same bilingual lockup. Check the two README themes at narrow widths; GitHub’s social preview requires a separate upload. The [roadmap](../README.md#roadmap) distinguishes preview workflows from future goals.
