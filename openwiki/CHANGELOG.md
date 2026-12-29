@@ -142,3 +142,7 @@ GitHub now routes questions and examples to Discussions and accepts private vuln
 ## 2026-12-30 — Repository artwork
 
 The [brand guide](../docs/brand-guidelines.md) separates the mark-led share card from the README’s split-workspace preview. Both use the same bilingual lockup. Check the two README themes at narrow widths; GitHub’s social preview requires a separate upload. The [roadmap](../README.md#roadmap) distinguishes preview workflows from future goals.
+
+## 2026-12-30 — Dependency review cadence
+
+Fourteen version-update branches competed for review. [Limit concurrent version updates](operations/verification.md#pull-request-checks-and-preview-drafts) to one per ecosystem and group compatible releases monthly. GitHub confirmed automated security fixes were enabled and not paused. The limit is not a cleanup mechanism for existing PRs.

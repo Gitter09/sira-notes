@@ -77,7 +77,9 @@ The `.github/workflows/commits.yml` workflow is designed to report **Conventiona
 
 ## Pull request checks and preview drafts
 
-[Verify](../../.github/workflows/checks.yml) checks local Markdown links and fragments, commit hooks, Node 22 adapters, the Rust workspace on macOS, native Mac restoration, preview packaging and Android instrumentation on an API 35 emulator. It does not verify physical pairing, release signing or external links. Review weekly Dependabot PRs like other changes; do not auto-merge dependency updates.
+[Verify](../../.github/workflows/checks.yml) checks local Markdown links and fragments, commit hooks, Node 22 adapters, the Rust workspace on macOS, native Mac restoration, preview packaging and Android instrumentation on an API 35 emulator. It does not verify physical pairing, release signing or external links.
+
+[Dependabot](../../.github/dependabot.yml) checks each ecosystem monthly. Minor and patch version updates share a PR; major updates stay separate. Each ecosystem has one open version-update slot, so a stalled major update can delay routine updates. Review compatibility and CI before merging. Security updates are enabled separately in GitHub and do not wait for the monthly schedule or use that slot.
 
 Only after the checks pass and a maintainer authorizes a version, tag the reviewed `main` tip as `vMAJOR.MINOR.PATCH`. Run [Draft preview](../../.github/workflows/release.yml) manually on `main` with that existing tag. A mismatch stops the build. The [packager](../../scripts/package-preview.sh) makes a source archive and a Mac CLI archive for the runner architecture. No app or verification APK is distributed.
 
