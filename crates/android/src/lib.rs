@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
 };
@@ -49,6 +50,13 @@ impl From<kernel::Error> for BridgeError {
 }
 
 type Result<T, E = BridgeError> = std::result::Result<T, E>;
+
+#[derive(uniffi::Enum)]
+pub enum TransferStatus {
+    Pending,
+    Delivered,
+    Attention,
+}
 
 #[cfg(feature = "desktop")]
 #[derive(uniffi::Enum)]
@@ -154,6 +162,27 @@ impl Store {
 
     pub fn transfer_state(&self, id: String) -> Result<String> {
         Ok(self.lock()?.transfer_state(&id)?)
+    }
+
+    pub fn transfer_statuses(
+        &self,
+        ids: Vec<String>,
+        destination: Option<String>,
+    ) -> Result<HashMap<String, TransferStatus>> {
+        let statuses = self
+            .lock()?
+            .transfer_statuses(&ids, destination.as_deref())?;
+        Ok(statuses
+            .into_iter()
+            .map(|(id, status)| {
+                let status = match status {
+                    kernel::TransferStatus::Pending => TransferStatus::Pending,
+                    kernel::TransferStatus::Delivered => TransferStatus::Delivered,
+                    kernel::TransferStatus::Attention => TransferStatus::Attention,
+                };
+                (id, status)
+            })
+            .collect())
     }
 
     pub fn pending_transfers(&self) -> Result<Vec<String>> {

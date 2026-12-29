@@ -2,6 +2,11 @@ package local.learning
 
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.IOException
+import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import uniffi.learning_bridge.TransferStatus
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,6 +14,65 @@ import uniffi.learning_bridge.Store
 
 class TransferTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun independentSyncOutcomes() = runBlocking {
+        val peer = Peer("https://localhost:443", "01944160-0000-7000-8000-000000000009", "0".repeat(64), "test")
+        val root = File(context.cacheDir, "sync-${java.util.UUID.randomUUID()}")
+        try {
+            DraftStore(context, root).close()
+            Store.open(root.path).use { store ->
+                val empty = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) { false }
+                assertEquals(SyncOutcome(Delivery.COMPLETE, 0, Refresh.DENIED), empty)
+                val failed = TransferWorker.runSync(store, peer, true, { peer }, { error("no upload") }) {
+                    throw IOException()
+                }
+                assertEquals(SyncOutcome(Delivery.COMPLETE, 0, Refresh.FAILED), failed)
+            }
+            val id = DraftStore(context, root).use {
+                val draft = it.load().copy(comment = "Pending while reading")
+                it.save(draft)
+                draft.id
+            }
+            Store.open(root.path).use { store ->
+                var retries = 0
+                val result = TransferWorker.runSync(store, peer, true, { peer }, { throw IOException() }, { retries++ }) { true }
+                assertEquals(1, retries)
+                assertTrue(result.message().contains("Pending"))
+                assertTrue(result.message().contains("Library mirror refreshed"))
+                assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), result)
+                assertEquals(TransferStatus.PENDING, store.transferStatuses(listOf(id), peer.libraryId)[id])
+                val reset = TransferWorker.runSync(store, peer, true, { peer }, {
+                    throw javax.net.ssl.SSLException("Connection reset")
+                }) { true }
+                assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), reset)
+                val background = TransferWorker.runSync(store, peer, false, { peer }, { throw IOException() }) {
+                    throw AssertionError("background read")
+                }
+                assertEquals(Refresh.SKIPPED, background.refresh)
+                var current = peer
+                val replaced = TransferWorker.runSync(store, peer, true, { current }, {
+                    current = peer.copy(alias = "replacement")
+                    throw IOException()
+                }) { throw AssertionError("read after replacement") }
+                assertEquals(Delivery.CHANGED, replaced.delivery)
+                val mismatch = TransferWorker.runSync(store, peer, true, { peer }, {
+                    throw SSLHandshakeException("wrong identity")
+                }) { throw AssertionError("read after identity failure") }
+                assertEquals(Delivery.IDENTITY, mismatch.delivery)
+                try {
+                    TransferWorker.runSync(store, peer, true, { peer }, { throw CancellationException() }) {
+                        throw AssertionError("read after cancellation")
+                    }
+                    fail("Cancellation swallowed")
+                } catch (_: CancellationException) {
+                    assertEquals(listOf(id), store.pendingTransfers())
+                    assertNull(TransferWorker.activeId.value)
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     @Test fun pairedTransfer() {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("hardware") == "true")
@@ -42,7 +106,12 @@ class TransferTest {
                 TransferClient.send(peer, store.readCapture(id), File(root, "assets"))
             }
             kotlinx.coroutines.runBlocking {
-                assertEquals("Delivered to Mac: 1 · Library mirror refreshed", TransferWorker.syncNow(context))
+                Store.open(root.path).use { store ->
+                    val interrupted = TransferWorker.runSync(store, peer, true, { PairDevice.load(context) },
+                        { throw IOException("Upload unavailable") }) { LibraryMirror.refresh(context, peer) }
+                    assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), interrupted)
+                    assertEquals(listOf(id), store.pendingTransfers())
+                }
                 val reply = JSONObject(LibraryMirror.query(context, """{"operation":"read","arguments":{"id":"$id"}}"""))
                 assertEquals(peer.libraryId, reply.getString("library_id"))
                 val capture = reply.getJSONObject("result")
@@ -50,8 +119,10 @@ class TransferTest {
                 val digest = capture.getJSONArray("assets").getJSONObject(0).getString("digest")
                 val cached = File(requireNotNull(LibraryMirror.fetch(context, digest)))
                 assertArrayEquals(File(root, "assets/$digest").readBytes(), cached.readBytes())
-                assertTrue(LibraryMirror.refresh(context))
-                assertEquals("Delivered to Mac", TransferWorker.status(context, id))
+                assertEquals(SyncOutcome(Delivery.COMPLETE, 1, Refresh.UPDATED), TransferWorker.syncNow(context))
+                Store.open(root.path).use {
+                    assertEquals(TransferStatus.DELIVERED, it.transferStatuses(listOf(id), peer.libraryId)[id])
+                }
             }
             Store.open(root.path).use {
                 assertTrue(it.pendingTransfers().isEmpty())

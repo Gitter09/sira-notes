@@ -90,6 +90,7 @@ object PairDevice {
         LibraryMirror.wipe(context)
         if (peer != null) transferKeyStore().deleteEntry(peer.alias)
         pairingFile(context).delete()
+        TransferWorker.invalidate()
     }
 
     @Synchronized
@@ -109,6 +110,7 @@ object PairDevice {
             output.write(data)
             file.finishWrite(output)
             check(file.readFully().contentEquals(data)) { "Could not store pairing" }
+            TransferWorker.invalidate()
         } catch (error: IOException) {
             file.failWrite(output)
             throw error

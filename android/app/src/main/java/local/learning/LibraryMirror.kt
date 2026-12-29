@@ -95,7 +95,8 @@ object LibraryMirror {
     private fun <T> request(context: Context, peer: Peer, target: Peer, call: (Peer) -> T): T = try {
         call(target)
     } catch (error: IOException) {
-        if (error is TransferRejected || target != peer) throw error
+        if (error is TransferRejected || error is javax.net.ssl.SSLHandshakeException ||
+            error is javax.net.ssl.SSLPeerUnverifiedException || target != peer) throw error
         requireCurrent(context, peer)
         val discovered = ReceiverDiscovery.find(context, peer)
         if (discovered == peer) throw error

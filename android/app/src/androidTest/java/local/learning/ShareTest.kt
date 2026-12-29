@@ -59,6 +59,26 @@ class ShareTest {
         }
     }
 
+    @Test fun inboxShowsUnpairedAfterSaveAndRecreation() = withFreshLibrary {
+        val url = "https://example.invalid/offline"
+        ActivityScenario.launch<MainActivity>(share(url)).use { scenario ->
+            assertEquals(url, settledDraft(scenario).url)
+            compose.onNodeWithText("Save").assertIsDisplayed().assertIsEnabled().performClick()
+            compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Saved on phone").isDisplayed() }
+            compose.onNodeWithText("Inbox").performClick()
+            fun awaitStatus() = compose.waitUntil(TIMEOUT_MS) {
+                compose.onNodeWithText("Sync: Unpaired").isDisplayed()
+            }
+            awaitStatus()
+            scenario.recreate()
+            compose.waitUntil(TIMEOUT_MS) {
+                compose.onNodeWithText("Inbox").isDisplayed() || compose.onNodeWithText("Back").isDisplayed()
+            }
+            if (compose.onNodeWithText("Inbox").isDisplayed()) compose.onNodeWithText("Inbox").performClick()
+            awaitStatus()
+        }
+    }
+
     @Test fun identicalSharesReturnFromInboxToCapture() = withFreshLibrary {
         val url = "https://example.invalid/repeated"
         ActivityScenario.launch<MainActivity>(share(url)).use { scenario ->
