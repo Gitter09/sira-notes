@@ -1,0 +1,42 @@
+name: Clean up closed Dependabot branches
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  cleanup:
+    if: >-
+      !github.event.pull_request.merged &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/')
+    runs-on: ubuntu-latest
+    steps:
+      # Never check out or execute PR code in this privileged workflow.
+      - name: Delete only the original, unused bot head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.number }}
+        run: |
+          set -euo pipefail
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          commits=$(gh api "$pulls/$PR/commits")
+          jq -e --arg tip "$TIP" '
+            length == 1 and .[0].sha == $tip and .[0].author.login == "dependabot[bot]"
+          ' <<<"$commits" >/dev/null || exit 0
+          for filter in "head=$GITHUB_REPOSITORY_OWNER:$BRANCH" "base=$BRANCH"; do
+            count=$(gh api -X GET "$pulls" -f state=open -f "$filter" --jq length)
+            [[ $count == 0 ]] || exit 0
+          done
+          git init -q
+          gh auth setup-git
+          ref="refs/heads/$BRANCH"
+          remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          current=$(git ls-remote --refs "$remote" "$ref")
+          [[ $current == "$TIP"$'\t'"$ref" ]] || exit 0
+          git push --force-with-lease="$ref:$TIP" "$remote" ":$ref"
