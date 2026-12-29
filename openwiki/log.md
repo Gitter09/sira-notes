@@ -29,3 +29,7 @@ Added support and security routes to the [index](index.md) and documented [PR ch
 ## 2026-12-30 — Brand assets
 
 Linked the [identity guide](../docs/brand-guidelines.md) from the index and documented where to use each preview image.
+
+## 2026-12-30 — Dependency updates
+
+Documented the [version-update queue and separate security updates](operations/verification.md#pull-request-checks-and-preview-drafts).
