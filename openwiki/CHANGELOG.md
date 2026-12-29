@@ -143,6 +143,10 @@ GitHub now routes questions and examples to Discussions and accepts private vuln
 
 The [brand guide](../docs/brand-guidelines.md) separates the mark-led share card from the README’s split-workspace preview. Both use the same bilingual lockup. Check the two README themes at narrow widths; GitHub’s social preview requires a separate upload. The [roadmap](../README.md#roadmap) distinguishes preview workflows from future goals.
 
+## 2026-12-30 — Preserve cursor and enrollment compatibility
+
+The new SHA-256 digest type no longer formats as lower hex. Encode the same bytes explicitly to preserve [query cursors](reference/knowledge.md). Enable only the QR library’s standard error support so terminal enrollment still propagates encoding failures without image dependencies. Neither change alters the data format.
+
 ## 2026-12-30 — Dependency review cadence
 
 Fourteen version-update branches competed for review. [Limit concurrent version updates](operations/verification.md#pull-request-checks-and-preview-drafts) to one per ecosystem and group compatible releases monthly. GitHub confirmed automated security fixes were enabled and not paused. The limit is not a cleanup mechanism for existing PRs.

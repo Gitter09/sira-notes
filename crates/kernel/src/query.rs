@@ -14,10 +14,8 @@ fn cursor(db: &Connection, input: &mut Value) -> Result<(usize, String)> {
     let (id, seq): (String, i64) = db.query_row("SELECT id,seq FROM library", [], |r| {
         Ok((r.get(0)?, r.get(1)?))
     })?;
-    let prefix = format!(
-        "{:x}:",
-        Sha256::digest(serde_json_canonicalizer::to_vec(&(id, seq, input))?)
-    );
+    let digest = Sha256::digest(serde_json_canonicalizer::to_vec(&(id, seq, input))?);
+    let prefix = format!("{}:", hex::encode(digest));
     let offset = match supplied {
         None => 0,
         Some(v) => v
