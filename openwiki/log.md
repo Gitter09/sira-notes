@@ -13,3 +13,7 @@ Named the library Sira. The [public overview](../README.md) links to the quickst
 ## 2026-12-29 — Native workspace and historical record
 
 Updated the quickstart, native client reference, verification, repository map and evidence limits for Mac Phases 0–3. Added [workspace architecture](architecture/workspace.md), the [agent contract](../AGENTS.md), [changelog](CHANGELOG.md) and [learnings](LEARNINGS.md). Backfilled the five available project sessions, separating implemented changes from proposals and historical checks from current coverage.
+
+## 2026-12-29 — Public repository guide
+
+Separated the learning vision from the available source preview in the [index](index.md), kept the [quickstart](quickstart.md) as the README's setup destination, and documented per-clone hook setup and [commit policy verification](operations/verification.md#commit-policy). The required GitHub check remains a manual step after observing the workflow.

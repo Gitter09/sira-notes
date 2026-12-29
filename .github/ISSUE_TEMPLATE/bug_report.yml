@@ -1,0 +1,24 @@
+name: Bug report
+description: Report something that doesn't work as expected.
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Which Sira version or commit, platform, and OS version are you using?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a disposable library and use synthetic data. Don't share private notes, captures, or credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
