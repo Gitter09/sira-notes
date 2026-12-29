@@ -81,6 +81,8 @@ The `.github/workflows/commits.yml` workflow is designed to report **Conventiona
 
 [Dependabot](../../.github/dependabot.yml) checks each ecosystem monthly. Minor and patch version updates share a PR; major updates stay separate. Each ecosystem has one open version-update slot, so a stalled major update can delay routine updates. Review compatibility and CI before merging. Security updates are enabled separately in GitHub and do not wait for the monthly schedule or use that slot.
 
+GitHub deletes merged head branches in this repository. Dependabot manages its own branches; close superseded updates with a link to the replacement. Run `git fetch --prune origin` to remove stale remote-tracking refs, not local work. A closed, unmerged human PR is not permission to delete its branch.
+
 Only after the checks pass and a maintainer authorizes a version, tag the reviewed `main` tip as `vMAJOR.MINOR.PATCH`. Run [Draft preview](../../.github/workflows/release.yml) manually on `main` with that existing tag. A mismatch stops the build. The [packager](../../scripts/package-preview.sh) makes a source archive and a Mac CLI archive for the runner architecture. No app or verification APK is distributed.
 
 Before publishing separately, review the generated notes against the [user changelog](../../CHANGELOG.md), check redistribution terms and verify both archives with `shasum -a 256 -c SHA256SUMS` in the download directory. Checksums detect corruption, not authenticity. If verification fails, discard the draft and investigate; never replace published assets silently.

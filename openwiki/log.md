@@ -33,3 +33,5 @@ Linked the [identity guide](../docs/brand-guidelines.md) from the index and docu
 ## 2026-12-30 — Dependency updates
 
 Documented the [version-update queue and separate security updates](operations/verification.md#pull-request-checks-and-preview-drafts).
+
+Updated [CI setup and branch retention](operations/verification.md#pull-request-checks-and-preview-drafts) after the grouped Actions PR was retired.
