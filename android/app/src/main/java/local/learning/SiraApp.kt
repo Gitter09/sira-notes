@@ -21,16 +21,16 @@ import kotlinx.coroutines.withContext
 private enum class Screen { Library, Inbox, Settings, Capture }
 
 @Composable
-internal fun SiraApp(vm: CaptureViewModel, shareVersion: Int) {
+internal fun SiraApp(vm: CaptureViewModel, entryVersion: Int, shortcut: String?) {
     var origin by rememberSaveable { mutableStateOf(Screen.Library) }
-    // A new share overlays the current screen, even when the payload is identical.
+    // New entries overlay the current screen, even for identical payloads.
     var dismissed by rememberSaveable { mutableStateOf<Int?>(0) }
-    val screen = if (dismissed == shareVersion) origin else Screen.Capture
+    val screen = if (dismissed == entryVersion) origin else Screen.Capture
     val states = rememberSaveableStateHolder()
     fun back() {
         if (screen == Screen.Capture) {
             if (vm.recording) vm.stopRecording()
-            dismissed = shareVersion
+            dismissed = entryVersion
         } else origin = Screen.Library
     }
     BackHandler(screen != Screen.Library) { back() }
@@ -38,7 +38,7 @@ internal fun SiraApp(vm: CaptureViewModel, shareVersion: Int) {
         Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
             states.SaveableStateProvider(screen.name) {
                 if (screen == Screen.Capture) {
-                    CaptureScreen(vm, ::back)
+                    CaptureScreen(vm, entryVersion, shortcut, ::back)
                 } else {
                     Column(Modifier.fillMaxSize().imePadding()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,9 +41,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -59,7 +63,8 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit) {
+internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: String?, onBack: () -> Unit) {
+    var handled by rememberSaveable { mutableStateOf<Int?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
@@ -123,7 +128,21 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit) {
             } else {
                 key(draft.id) {
                     var linkFocused by remember { mutableStateOf(false) }
+                    val list = rememberLazyListState()
+                    val noteFocus = remember { FocusRequester() }
+                    LaunchedEffect(entryVersion) {
+                        if (handled == entryVersion) return@LaunchedEffect
+                        when (shortcut) {
+                            ACTION_TEXT -> list.scrollToItem(0)
+                            ACTION_VOICE -> {
+                                focus.clearFocus()
+                                list.scrollToItem(if (draft.url.isNotEmpty() || linkFocused) 2 else 1)
+                                handled = entryVersion
+                            }
+                        }
+                    }
                     LazyColumn(
+                        state = list,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -132,7 +151,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit) {
                             OutlinedTextField(
                                 value = draft.comment,
                                 onValueChange = vm::edit,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
                                 label = { Text("Note") },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
                                 placeholder = { Text("What do you want to remember?") },
@@ -140,6 +159,12 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit) {
                                 maxLines = 8,
                                 readOnly = vm.busy,
                             )
+                            LaunchedEffect(entryVersion, vm.busy) {
+                                if (shortcut == ACTION_TEXT && handled != entryVersion && !vm.busy) {
+                                    noteFocus.requestFocus()
+                                    handled = entryVersion
+                                }
+                            }
                         }
                         if (draft.url.isNotEmpty() || linkFocused) {
                             item {

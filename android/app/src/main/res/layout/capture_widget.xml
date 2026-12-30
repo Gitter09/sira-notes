@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/capture_widget_background"
+    android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/capture_widget_text"
+        style="@style/CaptureWidgetAction"
+        android:text="@string/capture_text_note" />
+
+    <Button
+        android:id="@+id/capture_widget_voice"
+        style="@style/CaptureWidgetAction"
+        android:text="@string/capture_voice_note" />
+</LinearLayout>

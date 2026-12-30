@@ -31,6 +31,8 @@ sources:
 
 Android opens Library on a fresh launch. Capture and Inbox work without pairing. Open **Settings → Devices** to sync; Settings also shows available phone storage. Sharing opens the same draft over the current screen. Back returns to that screen without saving a second capture. Android restores navigation separately from the durable draft.
 
+Long-press Sira or add **Sira Capture** to the home screen. **Text note** focuses the existing draft. **Voice note** brings the recording control into view; tap **Record audio** to start. Neither shortcut saves or sends anything.
+
 `refresh` returns a typed result, not a Boolean. `CLEANUP_PENDING` is a committed snapshot. `PUBLICATION_UNCONFIRMED` means a replacement is visible but its directory sync failed; sync again. `DENIED` leaves an existing compatible snapshot alone, and `REBUILD_REQUIRED` means an incompatible snapshot still needs an authorized fresh copy. See [offline recovery](../architecture/sync.md#offline-recovery).
 
 **Read state.** Swift `Store.query` and Android `LibraryMirror.query` accept `status`, `read`, `history`, `search`, `resolve` and `connections`. Example: `{"operation":"read","arguments":{"id":"<object-id>"}}`. A reply carries `api_version`, `library_id`, `sequence` and `result` from one snapshot. Query `status` on resume; Android's sequence is the last committed Mac projection, not the capture queue state.
