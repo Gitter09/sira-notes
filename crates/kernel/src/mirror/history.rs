@@ -16,7 +16,7 @@ pub struct HistoryRow {
     pub delivery: TransferStatus,
     pub archived: Option<bool>,
     pub processed: bool,
-    pub note_available: bool,
+    pub note_id: Option<String>,
     pub source_created: Option<String>,
     pub source_photo: bool,
 }
@@ -37,9 +37,10 @@ const REVIEW: &str = "LEFT JOIN delivery_receipts d ON d.capture_id=c.id AND d.o
  LEFT JOIN snapshot.revisions mr ON mr.id=mo.current_revision";
 const FACTS: &str = "NOT mo.inbox AS archived,
     coalesce(json_extract(mr.metadata,'$.processed_without_target'),0) AS unavailable,
-    EXISTS(SELECT 1 FROM snapshot.relations r JOIN snapshot.objects n ON n.id=r.subject
+    (SELECT n.id FROM snapshot.relations r JOIN snapshot.objects n ON n.id=r.subject
         WHERE r.target=mo.id AND r.predicate='derived_from' AND r.review_state='accepted'
-        AND r.retired_sequence IS NULL AND n.kind='note' AND n.trash_sequence IS NULL) AS available";
+        AND r.retired_sequence IS NULL AND n.kind='note' AND n.trash_sequence IS NULL
+        ORDER BY n.created_sequence DESC LIMIT 1) AS note_id";
 
 impl Library {
     pub fn history_page(
@@ -67,7 +68,7 @@ impl Library {
             (
                 &self.conn,
                 "",
-                "NULL AS archived, 0 AS unavailable, 0 AS available",
+                "NULL AS archived, 0 AS unavailable, NULL AS note_id",
             )
         };
         let tx = db.unchecked_transaction()?;
@@ -80,7 +81,7 @@ impl Library {
             HistoryFilter::All => "1",
             HistoryFilter::Pending => "state='pending'",
             HistoryFilter::Delivered => "state='delivered'",
-            HistoryFilter::Processed => "available OR unavailable",
+            HistoryFilter::Processed => "note_id IS NOT NULL OR unavailable",
             HistoryFilter::Archived => "archived",
         };
         let key = if capture_id.is_some() {
@@ -96,7 +97,7 @@ impl Library {
         ), page AS (SELECT * FROM history WHERE {matches} ORDER BY seq DESC LIMIT 51)
         SELECT p.seq,p.id,p.origin_device,p.captured_at,p.payload_version,p.metadata,p.state,
             (p.error_code IS NOT NULL AND p.error_code <> 'sending') OR coalesce(p.destination_library<>?1,0),
-            p.archived,p.available,p.unavailable,s.captured_at,
+            p.archived,p.note_id,p.unavailable,s.captured_at,
             EXISTS(SELECT 1 FROM capture_assets WHERE capture_id=s.id AND role='photo'),
             (SELECT json_group_array(json_object('position',ca.position,'role',ca.role,'media_type',ca.media_type,
                 'size_bytes',a.size_bytes,'digest',a.digest) ORDER BY ca.position)
@@ -120,7 +121,7 @@ impl Library {
                 });
             }
             cursor = Some(row.get(0)?);
-            let note_available = row.get(9)?;
+            let note_id: Option<String> = row.get(9)?;
             rows.push(HistoryRow {
                 manifest: CaptureManifest {
                     id: row.get(1)?,
@@ -138,8 +139,8 @@ impl Library {
                     TransferStatus::Pending
                 },
                 archived: row.get(8)?,
-                processed: note_available || row.get::<_, bool>(10)?,
-                note_available,
+                processed: note_id.is_some() || row.get::<_, bool>(10)?,
+                note_id,
                 source_created: row.get(11)?,
                 source_photo: row.get(12)?,
             });

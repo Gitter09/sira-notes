@@ -47,5 +47,17 @@ import Foundation
             precondition(items.first?.id == capture.id)
         }
         print("Swift: linked, appended, archived and restored a capture")
+
+        let mirror = try LibraryMirror.open(
+            path: root.appendingPathComponent("offline").path,
+            libraryId: "01950000-0000-7000-8000-000000000001")
+        let shelf: ShelfPage = try mirror.shelf(text: "", kind: nil, cursor: "expired")
+        precondition(shelf.rows.isEmpty && shelf.next == nil && shelf.refreshedAt == nil && shelf.restarted)
+        do {
+            let _: ReadingPage = try mirror.readPage(id: id, revision: nil, offset: 0)
+            fatalError("An empty mirror must not read the desktop library")
+        } catch BridgeError.NotFound {
+            print("Swift: typed offline shelf restarts and missing reads use the bridge error")
+        }
     }
 }

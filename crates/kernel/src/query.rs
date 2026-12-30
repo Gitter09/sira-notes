@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[path = "search.rs"]
-mod search;
+pub(crate) mod search;
 #[path = "traverse.rs"]
 mod traverse;
 
@@ -29,7 +29,7 @@ fn cursor(db: &Connection, input: &mut Value) -> Result<(usize, String)> {
 }
 
 const MAX: usize = 100;
-const VISIBILITY: &str = "WITH RECURSIVE visible AS (
+pub(crate) const VISIBILITY: &str = "WITH RECURSIVE visible AS (
     SELECT o.* FROM objects o WHERE NOT EXISTS (SELECT 1 FROM hidden_objects h WHERE h.id=o.id)
 ), public AS (
     SELECT o.* FROM visible o WHERE o.kind!='concept'
@@ -422,7 +422,7 @@ fn message_row(r: &Row<'_>) -> rusqlite::Result<Value> {
     )
 }
 
-fn locator(db: &Connection, id: &str, item: &mut Value) -> Result<()> {
+pub(crate) fn locator(db: &Connection, id: &str, item: &mut Value) -> Result<()> {
     let (selector, verified, target_revision, source, current, url, available) = db.query_row(&format!("{VISIBILITY}
         SELECT a.selector_json,a.verified,a.target_revision,o.id,o.current_revision,
             COALESCE(json_extract(x.metadata,'$.url'),json_extract(s.metadata,'$.url')),

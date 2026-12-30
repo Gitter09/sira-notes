@@ -15,6 +15,141 @@ fn search(phone: &Mirror, text: &str) -> Value {
         .result
 }
 #[test]
+fn typed_shelf_pins_the_matching_passage_and_restarts_after_refresh() -> kernel::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut mac = Library::init(dir.path().join("mac"))?;
+    let mut phone = Mirror::open(&dir.path().join("phone"), &mac.id()?)?;
+    assert!(phone.shelf("", None, None)?.refreshed_at.is_none());
+    let note = mac.operate(
+        "create",
+        json!({
+            "client_id":"reader","request_id":"note","kind":"note","title":"Study","text":"Opening"
+        }),
+    )?;
+    let id = note["id"].as_str().unwrap();
+    mac.operate("create", json!({
+        "client_id":"reader","request_id":"insert","kind":"block",
+        "parent_id":id,"expected_version":1,"position":1,"style":"paragraph","text":"Unusual phrase"
+    }))?;
+    for position in 2..=24 {
+        mac.operate("create", json!({
+            "client_id":"reader","request_id":format!("insert-{position}"),"kind":"block",
+            "parent_id":id,"expected_version":position,"position":position,"text":format!("Paragraph {position}")
+        }))?;
+    }
+    for i in 0..25 {
+        mac.operate("create", json!({
+            "client_id":"reader","request_id":format!("board-{i}"),"kind":"board","title":format!("Board {i}")
+        }))?;
+    }
+    sync(&mac, &mut phone);
+    let rows = phone.shelf("unusual phrase", Some("note"), None)?.rows;
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!((row.id.as_str(), row.offset), (id, 1));
+    let page = phone.read_page(id, Some(&row.revision), row.offset)?;
+    assert_eq!(page.passages[page.focus as usize].text, "Unusual phrase");
+    assert_eq!(page.previous, None);
+    let last = phone.read_page(id, Some(&row.revision), 23)?;
+    assert_eq!(last.passages[last.focus as usize].text, "Paragraph 23");
+    assert_eq!(last.previous, Some(0));
+    assert_eq!(page.next, Some(20));
+    assert_eq!(last.passages[0].text, "Paragraph 20");
+    assert_eq!(page.passages.last().unwrap().text, "Paragraph 19");
+    assert_eq!(last.next, None);
+    let old = phone.read_page(id, note["revision_id"].as_str(), 0)?;
+    assert_eq!(old.passages.len(), 1);
+    assert_eq!(old.passages[0].text, "Opening");
+    assert!(matches!(
+        phone.read_page(id, Some("missing"), 0),
+        Err(kernel::Error::NotFound(_))
+    ));
+    let first = phone.shelf("", None, None)?;
+    let cursor = first.next.as_deref().unwrap();
+    assert!(first.refreshed_at.is_some());
+    let second = phone.shelf("", None, Some(cursor))?;
+    assert!(!second.restarted);
+    assert_eq!(first.rows.len(), 20);
+    assert!(!second.rows.is_empty() && second.next.is_none());
+    assert!(
+        second
+            .rows
+            .iter()
+            .all(|row| !first.rows.iter().any(|prior| prior.id == row.id))
+    );
+    assert!(phone.shelf("", Some("board"), Some(cursor))?.restarted);
+    mac.operate(
+        "create",
+        json!({
+            "client_id":"reader","request_id":"later","kind":"board","title":"Later"
+        }),
+    )?;
+    sync(&mac, &mut phone);
+    let restarted = phone.shelf("", None, Some(cursor))?;
+    assert!(restarted.restarted);
+    assert_eq!(restarted.rows[0].title, "Later");
+    Ok(())
+}
+
+#[test]
+fn typed_reader_opens_boards_conversations_and_source_locators() -> kernel::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut mac = Library::init(dir.path().join("mac"))?;
+    let mut phone = Mirror::open(&dir.path().join("phone"), &mac.id()?)?;
+    let excerpt = mac.operate(
+        "capture",
+        json!({
+            "client_id":"reader","request_id":"video","kind":"source",
+            "url":"https://example.org/video","media_kind":"video",
+            "selector":{"v":1,"kind":"time","start_ms":1122000},"comment":"A useful timestamp"
+        }),
+    )?;
+    let exchange = mac.operate("capture", json!({
+        "client_id":"reader","request_id":"exchange","kind":"conversation",
+        "host":"omp","profile":"test","session_id":"thread",
+        "messages":[{"entry_id":"q","role":"user","text":"First question","gap":false},
+            {"entry_id":"a","parent_key":"q","role":"assistant","text":"A useful answer","gap":false}]
+    }))?;
+    let board = mac.operate(
+        "create",
+        json!({
+            "client_id":"reader","request_id":"board","kind":"board","title":"Research"
+        }),
+    )?;
+    mac.operate(
+        "update",
+        json!({
+            "client_id":"reader","request_id":"place","action":"board","op":"place",
+            "id":board["id"],"expected_version":1,"object_id":exchange["id"],"x":0,"y":0
+        }),
+    )?;
+    sync(&mac, &mut phone);
+    let exchange_id = exchange["id"].as_str().unwrap();
+    let row = phone
+        .shelf("useful answer", Some("conversation"), None)?
+        .rows
+        .remove(0);
+    assert_eq!((row.id.as_str(), row.offset), (exchange_id, 1));
+    let page = phone.read_page(&row.id, Some(&row.revision), row.offset)?;
+    assert_eq!(page.passages[page.focus as usize].text, "A useful answer");
+    assert_eq!(page.passages[page.focus as usize].locator, "assistant");
+    let board = phone.read_page(board["id"].as_str().unwrap(), None, 0)?;
+    assert_eq!(board.passages[0].locator, "(0, 0)");
+    assert!(!board.passages[0].text.is_empty());
+    let row = phone
+        .shelf("useful timestamp", Some("source"), None)?
+        .rows
+        .remove(0);
+    assert_eq!(row.id, excerpt["id"].as_str().unwrap());
+    let page = phone.read_page(&row.id, Some(&row.revision), row.offset)?;
+    assert_eq!(
+        page.passages[0].locator,
+        "https://example.org/video · 18:42"
+    );
+    Ok(())
+}
+
+#[test]
 fn edit_batches_match_full_projection_across_loss_restart_and_trash() {
     let dir = tempfile::tempdir().unwrap();
     let mut mac = Library::init(dir.path().join("mac")).unwrap();
@@ -221,6 +356,16 @@ fn media_requires_visibility_and_verified_bytes() {
     mac.save_capture(&media, &paths, "media").unwrap();
     sync(&mac, &mut phone);
     let hash = &media.assets[0].digest;
+    let shelf = phone.shelf("", Some("capture"), None).unwrap();
+    assert_eq!(shelf.rows[0].id, media.id);
+    let page = phone
+        .read_page(&media.id, Some(&shelf.rows[0].revision), 0)
+        .unwrap();
+    assert!(
+        page.passages
+            .iter()
+            .any(|p| p.digest.as_deref() == Some(hash.as_str()))
+    );
     assert!(phone.asset_path(hash).is_err());
     assert!(phone.cache_asset(hash, &paths[1]).is_err());
     phone.cache_asset(hash, &paths[0]).unwrap();
