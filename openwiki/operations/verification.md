@@ -48,7 +48,7 @@ npm --prefix adapters test
 
 The concurrent edit case expects one conflict. The storage case sets a page limit on a temporary database, reopens the old mirror and retries. Neither requires filling your disk or interrupting a real transfer. For direct Wi-Fi, follow the [device runbook](devices.md); ordinary Rust tests skip that hardware case.
 
-The ignored receiver Android test seeds a DNS note, pairs the empty verification package, then stops the listener before a second instrumentation run. Keep the phone awake and unlocked through both runs. Check offline search for “old address”, the matching passage rather than its parent title, the expanded preview, return from Capture, recreation and a no-match query. Use only a disposable verification install: the test removes its pairing and phone library. If interrupted between runs, remove only the test packages before retrying.
+The ignored receiver Android test seeds a multi-passage DNS note, pairs the empty verification package and processes a delivered capture. It stops the listener before a second instrumentation run. Keep the phone awake and unlocked through both runs. Check [offline reading](devices.md#reading-offline), pinning, a no-match query, and an uncached original. Use only a disposable verification install: the test removes its pairing and phone library. If interrupted between runs, remove only the test packages before retrying.
 
 Run `DeliveryNotificationTest` with notification permission already granted on the isolated emulator to exercise opt-in, private notification text and the posted action. Without permission the posting case skips; routing and missing-capture checks still run. Verify that a rejected receipt and a pending retry never notify. TalkBack remains deferred and widget placement is outside the current pass.
 
@@ -96,7 +96,9 @@ For manual verification, start a [disposable workspace](../quickstart.md#try-the
 
 ## Android build and instrumentation
 
-Use JDK 21 and install `platforms;android-37.1` and `ndk;27.2.12479018` with `sdkmanager`. The Gradle 9.9.4 wrapper runs AGP 9.5.3 with built-in Kotlin and the Kotlin 2.5.0 Compose compiler plugin. Compose 1.13.1 requires compile SDK 37.1; target SDK 36 and minimum SDK 26 are unchanged.
+Use JDK 21 and install `platforms;android-37.1` and `ndk;27.2.12479018` with `sdkmanager`. The Gradle 9.9.4 wrapper runs AGP 9.5.3 with built-in Kotlin and the Kotlin 2.5.0 Compose compiler plugin. Compose 1.13.1 requires compile SDK 37.1. Target SDK is 37; minimum SDK remains 26.
+
+After `./scripts/build-android.sh`, run `./android/gradlew -p android :app:lintDebug :app:lintDeviceTest :app:lintRelease`. Warnings fail the build. Generate the bindings first so the API checks include the code that ships.
 
 For a configuration-only check without generating bindings, compiling or connecting a device, run `./android/gradlew -p android :app:tasks --all` from the repository root. Look for `assembleDeviceTest`, `assembleDeviceTestAndroidTest` and `connectedDeviceTestAndroidTest`. To build the APKs, first run `./scripts/build-android.sh` to generate the Kotlin bindings and native libraries. CI assembles both verification APKs and runs instrumentation on an API 35 emulator. Instrumentation targets `local.learning.verification`, never the personal app.
 

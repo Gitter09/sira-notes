@@ -246,3 +246,11 @@ The receiver harness can now reuse the capture recovered after a phone force-sto
 ## 2026-12-30 — Inbox history
 
 Android now pages phone originals and separates delivery receipts from cached Mac processing and archive status. Rust tests covered identity matching, hidden notes, archive/restore and receiver withdrawal. Swift smoke and 25 API 37 emulator checks passed. No physical run for these filters. Opening notes waits for the offline reader.
+
+## 2026-12-30 — Offline Library and reader
+
+Android can now find a remembered passage, resume its saved revision and open a visible note from Inbox without the Mac. Downloads remain explicit. The [offline gate](project/status-and-evidence.md#offline-reader) passed on the API 37 emulator, not physical hardware. Generated bindings still require API compatibility review.
+
+## 2026-12-30 — Android compatibility and receiver trust
+
+Kept minimum API 26, targeted API 37 and made lint warnings fail all three Android variant checks. Android now uses platform TLS validation with the exact Mac certificate instead of a custom trust manager. Existing phones need a [one-time rescan](operations/devices.md), not a new pairing. The [emulator and lint checks](project/status-and-evidence.md#offline-reader), eight receiver tests and Mac bridge build passed. Physical scanning and old Android runtime checks remain open.

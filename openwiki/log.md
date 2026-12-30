@@ -95,3 +95,7 @@ Documented [capture corrections](reference/clients.md), the [claim boundary](arc
 Recorded the [physical offline gate](operations/devices.md#physical-offline-gate) and [Android-to-Mac evidence](project/status-and-evidence.md#offline-capture-and-correction).
 
 Documented [phone history](architecture/sync.md#phone-history), [client paging](reference/clients.md) and [review checks](operations/devices.md#checking-inbox-history).
+
+Added the [offline reader workflow](operations/devices.md#reading-offline), [native read contract](reference/clients.md) and [emulator evidence](project/status-and-evidence.md#offline-reader).
+
+Documented the [one-time Mac certificate check](operations/devices.md), [TLS trust boundary](architecture/sync.md) and [strict Android lint checks](operations/verification.md#android-build-and-instrumentation).

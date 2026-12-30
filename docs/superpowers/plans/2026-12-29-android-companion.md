@@ -69,11 +69,13 @@ Files: `K/InboxScreen.kt`, `K/TransferWorker.kt`, `crates/kernel/src/mirror.rs`,
 
 Files: `K/LibraryMirror.kt`, `K/LibraryScreen.kt`, `K/ReaderScreen.kt`, `K/LibraryViewModel.kt` (last three **new**), `crates/android/src/lib.rs`, `crates/android/tests/DesktopClient.swift`, `T/LibraryTest.kt` (**new**).
 
-- [ ] Add bounded typed Rust operations where current JSON queries lack safe native equivalents. Keep search ranking, cursors, revision resolution and error classification in Rust. Regenerate bindings for both consumers. Cancel stale searches and restart invalid cursors without mixing snapshots.
-- [ ] Build Continue reading, Pinned, Recently opened and Browse for notes, sources, conversations and read-only boards. Keep recents and positions local; use stable object/revision anchors. Do not fabricate Mac rich formatting from unavailable sidecars.
-- [ ] Support passage search, reader return position, adjustable type and spacing, selection, source locators and explicit verified downloads. Distinguish unpaired, upload-only, empty, stale, missing attachment and refresh failure. Never make local search depend on a network request.
+- [x] Add bounded typed Rust operations where current JSON queries lack safe native equivalents. Keep search ranking, cursors, revision resolution and error classification in Rust. Regenerate bindings for both consumers. Cancel stale searches and restart invalid cursors without mixing snapshots.
+- [x] Build Continue reading, Pinned, Recently opened and Browse for notes, sources, conversations and read-only boards. Keep recents and positions local; use stable object/revision anchors. Do not fabricate Mac rich formatting from unavailable sidecars.
+- [x] Support passage search, reader return position, adjustable type and spacing, selection, source locators and explicit verified downloads. Distinguish unpaired, upload-only, empty, stale, missing attachment and refresh failure. Never make local search depend on a network request.
 
 **Gate:** With the Mac off, search “old address”, open the DNS explanation, inspect the saved passage, return at the same position and follow the processed Inbox link. Uncached media retains its locator and explains how to fetch it.
+
+**Gate evidence:** [API 37 emulator with the receiver stopped](../../../openwiki/project/status-and-evidence.md#offline-reader). Physical reading and API 26–27 compatibility remain unverified.
 
 ## 5. Collections and connected reading
 

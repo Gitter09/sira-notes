@@ -5,6 +5,9 @@ description: Distinguish physical transfer observations, synthetic tests and unb
 status: active
 tags: [evidence, android, mac, limitations]
 sources:
+  - repo://android/app/src/androidTest/java/local/learning/NavigationTest.kt#L32-L85
+  - repo://android/app/src/androidTest/java/local/learning/LibraryTest.kt#L7-L35
+  - repo://crates/kernel/tests/mirror.rs#L17-L144
   - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
   - repo://crates/receiver/tests/android.rs#L131-L153
   - repo://docs/verification/android-mac.md#L1-L24
@@ -28,6 +31,14 @@ sources:
 [Wiki index](../index.md) · [Verification](../operations/verification.md) · [Repository map](repository-map.md)
 
 ## What has run
+
+### Offline reader
+
+**2026-12-30, API 37 ARM64 emulator.** A temporary Mac receiver and isolated Android package used loopback forwarding. A synthetic DNS note had 15 passages. After stopping the receiver, a fresh process found “old address”, opened the matching passage, adjusted spacing, searched from the reader, pinned the note and restored the scrolled passage after Capture and recreation. The same run showed a missing audio download action and opened the processed Inbox explanation. The transfer check verified a downloaded photo byte for byte, replayed a lost acknowledgement and restored one capture. Seven focused instrumentation tests also passed.
+
+Rust covered revision selection, cursor restart, hidden results, paging, source timestamps, conversations and board placements. Swift exercised the typed bridge. No physical phone or TalkBack check.
+
+On 2026-12-30, regenerating Kotlin with UniFFI’s Java 8 compatibility option removed the API 28 calls first traced to `ea441b5`. Debug, deviceTest and release lint reported no findings. The API 37 ARM64 emulator reported `OK (48 tests)`; the separate loopback transfer gate rejected an unrelated TLS certificate, upgraded a fingerprint-only pairing, replayed a lost acknowledgment and reopened the reader offline. No API 26–27 runtime or physical QR scan was tested.
 
 ### Offline capture and correction
 

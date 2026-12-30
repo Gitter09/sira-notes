@@ -109,3 +109,7 @@ Expect no Homebrew `libssl` or `libcrypto` path and `minos 14.0`. This does not 
 **Test QR capture on the actual screen and phone.** The scanner’s default activity forced landscape. Inherit the host orientation, disable the scanner’s rotation lock and render the Mac code at whole-module scale with a white margin. A successful decode must still require confirmation before sending captures.
 
 **Pending does not mean never offered.** Restore and destination changes reset attempt counts. A missing acknowledgement can hide a successful import. Freeze the payload at claim time, independently of retry bookkeeping, and [race corrections against claims](../crates/kernel/tests/correction.rs).
+
+**A passage hit is not a page boundary.** Starting a full page at an arbitrary match repeats text when paging backward. Align pages first and return the match position within the page. The [mirror regression](../crates/kernel/tests/mirror.rs) opens hits on both sides of a page boundary and checks adjacent passages.
+
+**The JVM toolchain does not set Android runtime availability.** UniFFI’s default Kotlin handle clone calls `Reference.reachabilityFence`, missing on API 26–27. Use its `java_8_compatible` generator option to retain a volatile fence and JNA cleanup. [Lint regenerated bindings](operations/verification.md#android-build-and-instrumentation); a current emulator alone would miss the regression.

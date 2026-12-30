@@ -5,6 +5,10 @@ description: Swift and Kotlin interfaces to the shared Rust library, including b
 status: active
 tags: [swift, kotlin, uniffi, boards]
 sources:
+  - repo://crates/android/src/reader.rs#L1-L65
+  - repo://crates/kernel/src/mirror/reader.rs#L1-L145
+  - repo://android/app/src/main/java/local/learning/LibraryScreen.kt#L35-L155
+  - repo://android/app/src/main/java/local/learning/ReaderScreen.kt#L66-L196
   - repo://crates/kernel/src/mirror/history.rs#L5-L100
   - repo://android/app/src/main/java/local/learning/SiraApp.kt#L19-L72
   - repo://crates/kernel/src/client.rs#L6-L54
@@ -39,6 +43,10 @@ Long-press Sira or add **Sira Capture** to the home screen. **Text note** focuse
 **Settings → Delivery notifications** is off by default. Enable it and allow Android notifications to receive a quiet alert after the Mac acknowledges a capture. Tap to open that phone original; Back returns to the previous screen. Alerts omit capture contents. Delivery does not imply Mac review or a library refresh. Blocking alerts never blocks saving or delivery.
 
 **Inbox history.** `Store.historyPage` returns up to 50 phone originals, newest first. Pass `next` as `before` for older results or supply a capture ID for a notification. Pending includes items needing attention. Delivered can overlap Processed and Archived. A missing review is unknown, not evidence of an untouched capture. The snapshot time is the phone's last successful refresh, not the time of a Mac edit.
+
+`HistoryRow.noteId` identifies a visible resulting note only after receipt and snapshot identity match. A processed capture may have no available note. Never derive a destination from a title or from delivery alone.
+
+**Offline reader.** `LibraryMirror.shelf` returns up to 20 results and an opaque cursor. Replace the displayed page if `restarted` is true. Open the hit with `readPage(id, revision, offset)` to start at the matching passage. Keep the resolved revision for subsequent pages. `readingTitles` resolves up to 64 phone shortcuts against the current snapshot; hidden items have no entry. The phone remembers positions and pins per pairing, not a second copy of the text. A digest identifies an original, not a completed download. See [offline reading](../operations/devices.md#reading-offline).
 
 `refresh` returns a typed result, not a Boolean. `CLEANUP_PENDING` is a committed snapshot. `PUBLICATION_UNCONFIRMED` means a replacement is visible but its directory sync failed; sync again. `DENIED` leaves an existing compatible snapshot alone, and `REBUILD_REQUIRED` means an incompatible snapshot still needs an authorized fresh copy. See [offline recovery](../architecture/sync.md#offline-recovery).
 
