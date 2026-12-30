@@ -34,9 +34,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         private set
     var notice: String? by mutableStateOf(null)
         private set
-    var ocrText: String? by mutableStateOf(null)
+    var review: OcrReview? by mutableStateOf(null)
         private set
-    var ocrSource: String? by mutableStateOf(null)
+    var recognizing: Part? by mutableStateOf(null)
         private set
 
     // Let in-flight writes finish when the screen's ViewModel is cleared.
@@ -234,41 +234,48 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         recent = reading
     }
 
-    fun recognize(item: Item) {
-        if (ocrSaving) return
-        val photo = item.parts.firstOrNull { it.role == "photo" } ?: return
-        cancelOcr()
+    fun recognize(item: Item, photo: Part) {
+        if (review != null || recognizing != null || busy) return
+        recognizing = photo
+        clearNotice()
         ocrJob = viewModelScope.launch {
-            attempt("Couldn't read text from this photo. The original is unchanged.") {
-                val text = withContext(Dispatchers.IO) { recognizePhoto(photo.path) }
-                if (text.isBlank()) {
-                    error("No text was found in this photo.")
-                } else {
-                    ocrSource = item.id
-                    ocrText = text
+            try {
+                attempt("Couldn't read this photo. The original is unchanged.") {
+                    val text = recognizePhoto(photo.path)
+                    if (text.isBlank()) error("No text was found in this photo.")
+                    else if (review == null) review = OcrReview(item.id, photo, text)
                 }
+            } finally {
+                if (ocrJob == coroutineContext[Job]) recognizing = null
             }
         }
     }
 
+    fun compare(item: Item) {
+        if (review != null || recognizing != null || busy) return
+        clearNotice()
+        enqueue("Couldn't open the original photo.") {
+            review = withContext(Dispatchers.IO) { checkNotNull(store).comparison(item) }
+        }
+    }
+
     fun editOcr(text: String) {
-        if (!ocrSaving && ocrSource != null) ocrText = text
+        val current = review ?: return
+        if (!ocrSaving && !current.saved) review = current.copy(reviewed = text)
     }
 
     fun saveOcr() {
-        if (ocrSaving) return
-        val source = ocrSource ?: return
-        val text = ocrText?.takeIf { it.isNotBlank() } ?: return
+        val current = review ?: return
+        if (ocrSaving || current.saved || current.reviewed.isBlank()) return
         ocrSaving = true
-        enqueue("Couldn't save the recognized text. You can try again.") {
+        enqueue("Couldn't save the reviewed text. Try again.") {
             try {
                 val library = checkNotNull(store)
-                withContext(Dispatchers.IO) { library.saveOcr(source, text) }
-                ocrSource = null
-                ocrText = null
-                notice = "Recognized text saved"
+                withContext(Dispatchers.IO) { library.saveOcr(current) }
+                review = null
+                notice = "Reviewed text saved"
                 TransferWorker.schedule(getApplication())
-                attempt("Recognized text saved, but couldn't refresh the inbox.") { refresh(library) }
+                attempt("Saved on phone, but couldn't refresh the inbox.") { refresh(library) }
             } finally {
                 ocrSaving = false
             }
@@ -278,8 +285,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     fun cancelOcr() {
         if (ocrSaving) return
         ocrJob?.cancel()
-        ocrSource = null
-        ocrText = null
+        ocrJob = null
+        recognizing = null
+        review = null
+        clearNotice()
     }
 
     private fun enqueue(failure: String, lock: Mutex = serial, action: suspend () -> Unit) {

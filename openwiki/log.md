@@ -87,3 +87,5 @@ Documented [optional delivery alerts](reference/clients.md) and [notification ve
 Recorded the physical Android 17 prompt and shade result and added the [manual alert check](operations/verification.md#choose-the-boundary).
 
 Documented [offline multi-photo recovery](operations/devices.md) and the emulator checks for interrupted drafts.
+
+Documented [manual recognition and saved comparisons](operations/devices.md), including which text reaches Mac review.

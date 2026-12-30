@@ -3,12 +3,22 @@ package local.learning
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +39,47 @@ class ShareTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test fun manualRecognitionOfSecondPhotoKeepsReviewSeparateAcrossRecreation() = withFreshLibrary {
+        DraftStore(context).use { store ->
+            val parts = listOf("First passage", "Second passage").map { line ->
+                val image = Bitmap.createBitmap(900, 180, Bitmap.Config.ARGB_8888)
+                Canvas(image).apply {
+                    drawColor(Color.WHITE)
+                    drawText(line, 36f, 120f, Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 88f })
+                }
+                val file = File.createTempFile("passage", ".png", store.staging)
+                file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                finalizePart(file, "photo")
+            }
+            store.save(store.load().copy(parts = parts))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Inbox").performClick()
+            val action = compose.onAllNodesWithText("Recognize photo text")[1]
+            compose.waitUntil(TIMEOUT_MS) { action.isDisplayed() }
+            compose.onNodeWithText("Machine extraction").assertDoesNotExist()
+            action.performClick()
+            compose.waitUntil(30_000L) { compose.onNodeWithText("Machine extraction").isDisplayed() }
+            compose.onNode(hasSetTextAction()).performTextReplacement("Reviewed passage")
+            scenario.onActivity {
+                val vm = ViewModelProvider(it)[CaptureViewModel::class.java]
+                val source = vm.items.single()
+                vm.recognize(source, source.parts.first())
+                assertEquals(null, vm.recognizing)
+                assertEquals("Reviewed passage", vm.review?.reviewed)
+            }
+            scenario.recreate()
+            compose.onNodeWithText("Second", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Save reviewed text").performClick()
+            val compare = compose.onNodeWithText("Compare with original")
+            compose.waitUntil(TIMEOUT_MS) { compare.isDisplayed() }
+            compare.performClick()
+            compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Saved review").isDisplayed() }
+            compose.onNodeWithText("Second", substring = true).assertIsDisplayed()
+            compose.onNode(hasText("Reviewed passage") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        }
+    }
 
     @Test fun expiredPickerAccessKeepsTheMixedDraftAfterReopening() = withFreshLibrary {
         val original = DraftStore(context).use { store ->
