@@ -2,10 +2,10 @@
 
 Physical CPH2649, Android 17 (API 37), arm64; Medium Phone API 37 arm64 emulator. Workspace not under Git. Debug APK SHA-256: `3d3fc007cb6a8a4c12105f981e133fb32a061e8507dcb246f94ed6739ca0ffdc` (personal app installed before test-only package isolation).
 
-Run `./scripts/build-android.sh` at root; from `android/` run `./gradlew :app:assembleDebug :app:lintDebug :app:connectedDeviceTestAndroidTest`. Instrumentation uses the separate `local.learning.verification` application ID. Do not target or uninstall the personal library to reset fixtures.
+Run `./scripts/build-android.sh` at root; from `android/` run `./gradlew :app:assembleDebug :app:lintDebug :app:connectedDeviceTestAndroidTest`. Instrumentation uses the separate `app.sira.android.verification` application ID. Do not target or uninstall the personal library to reset fixtures.
 
 - Rust workspace: 45 passing tests; formatting and Clippy passed. Backup and recovery tests used disposable libraries.
-- Debug build and lint passed. Both devices passed all 21 tests via `adb shell am instrument -w local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner` using the isolated APKs. These include synthetic photo and audio, reopened stores, repeated shares, rotation and separate OCR text persistence. They do not prove real microphone input or recognition quality.
+- Debug build and lint passed. Before the package rename, both devices passed all 21 tests via `adb shell am instrument -w local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner` using the isolated APKs. These include synthetic photo and audio, reopened stores, repeated shares, rotation and separate OCR text persistence. They do not prove real microphone input or recognition quality.
 - Physical URL timing, milliseconds from synthetic ACTION_SEND launch to save confirmation including automated Save: 790, 783, 669, 788, 793, 801, 789, 776, 789, 780. All below five seconds; excludes user interaction with the OS chooser.
 - Emulator system picker: imported synthetic PNG via Downloads, saved, removed source and force-stopped. Reopened Inbox; retained SHA-256 `487b747be89a204fe18e667737f9715974dfad9ecf9626a5c67b2ecc7940ef49` matched the original.
 

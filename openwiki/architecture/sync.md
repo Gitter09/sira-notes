@@ -9,12 +9,12 @@ sources:
   - repo://crates/kernel/src/mirror/history.rs#L25-L100
   - repo://crates/kernel/src/outbox.rs#L96-L205
   - repo://crates/kernel/tests/correction.rs#L45-L140
-  - repo://android/app/src/main/java/local/learning/TransferWorker.kt#L20-L130
+  - repo://android/app/src/main/java/app/sira/android/TransferWorker.kt#L20-L130
   - repo://crates/receiver/src/lib.rs#L25-L119
   - repo://crates/receiver/src/lib.rs#L168-L217
-  - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L114
-  - repo://android/app/src/main/java/local/learning/PairDevice.kt#L23-L134
-  - repo://android/app/src/main/java/local/learning/TransferClient.kt#L87-L143
+  - repo://android/app/src/main/java/app/sira/android/LibraryMirror.kt#L19-L114
+  - repo://android/app/src/main/java/app/sira/android/PairDevice.kt#L23-L134
+  - repo://android/app/src/main/java/app/sira/android/TransferClient.kt#L87-L143
   - repo://crates/kernel/tests/mirror.rs#L13-L102
   - repo://crates/kernel/src/mirror/edits.rs#L1-L100
   - repo://crates/receiver/tests/mirror.rs#L150-L205

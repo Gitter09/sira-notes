@@ -99,3 +99,7 @@ Documented [phone history](architecture/sync.md#phone-history), [client paging](
 Added the [offline reader workflow](operations/devices.md#reading-offline), [native read contract](reference/clients.md) and [emulator evidence](project/status-and-evidence.md#offline-reader).
 
 Documented the [one-time Mac certificate check](operations/devices.md), [TLS trust boundary](architecture/sync.md) and [strict Android lint checks](operations/verification.md#android-build-and-instrumentation).
+
+Documented the [Android package change and existing data limits](operations/devices.md), and updated isolated instrumentation commands and native source links.
+
+Recorded [collection and passage contracts](reference/clients.md#collections-and-connected-reading), the Mac bundle identity and the retained Android screen alternatives.

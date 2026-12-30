@@ -32,7 +32,7 @@ Start with the [product brief](../../PRODUCT.md): a reader should be able to sav
 | --- | --- | --- |
 | Add a filter to both clients | [Kernel query contract](../../crates/kernel/src/client.rs) | Keep one interpretation of the filter. Check the same fixture on the Mac and mirror. |
 | Add a Mac board gesture | [Swift example](../../crates/android/tests/DesktopClient.swift) | Keep the draft gesture local. Persist the placement, not a copy of the note. |
-| Show an offline attachment | [Android mirror](../../android/app/src/main/java/local/learning/LibraryMirror.kt) | A descriptor is not proof of a cached file. |
+| Show an offline attachment | [Android mirror](../../android/app/src/main/java/app/sira/android/LibraryMirror.kt) | A descriptor is not proof of a cached file. |
 | Change transfer authorization | [Receiver](../../crates/receiver/src/lib.rs) | An upload grant alone must not disclose library contents. |
 | Change an agent selection | [Adapter guide](../../adapters/README.md) | Host-specific selection belongs in the extension; saved identity belongs in Rust. |
 

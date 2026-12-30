@@ -5,22 +5,22 @@ description: Build Android, pair on a trusted LAN, and recover failed transfers.
 status: active
 tags: [android, mac, pairing, recovery]
 sources:
-  - repo://android/app/src/main/java/local/learning/ReaderScreen.kt#L66-L235
-  - repo://android/app/src/androidTest/java/local/learning/NavigationTest.kt#L32-L68
-  - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L63-L211
-  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
+  - repo://android/app/src/main/java/app/sira/android/ReaderScreen.kt#L66-L235
+  - repo://android/app/src/androidTest/java/app/sira/android/NavigationTest.kt#L32-L68
+  - repo://android/app/src/main/java/app/sira/android/InboxScreen.kt#L63-L211
+  - repo://android/app/src/androidTest/java/app/sira/android/TransferTest.kt#L121-L235
   - repo://crates/receiver/tests/android.rs#L38-L153
-  - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L245-L302
-  - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L154-L234
-  - repo://android/app/src/main/java/local/learning/DraftStore.kt#L134-L170
-  - repo://android/app/src/main/java/local/learning/CaptureScreen.kt#L66-L75
-  - repo://android/app/src/main/java/local/learning/CaptureViewModel.kt#L92-L107
+  - repo://android/app/src/main/java/app/sira/android/InboxScreen.kt#L245-L302
+  - repo://android/app/src/main/java/app/sira/android/InboxScreen.kt#L154-L234
+  - repo://android/app/src/main/java/app/sira/android/DraftStore.kt#L134-L170
+  - repo://android/app/src/main/java/app/sira/android/CaptureScreen.kt#L66-L75
+  - repo://android/app/src/main/java/app/sira/android/CaptureViewModel.kt#L92-L107
   - repo://scripts/build-android.sh#L1-L20
   - repo://docs/verification/android-mac.md#L5-L28
   - repo://crates/receiver/src/lib.rs#L241-L331
-  - repo://android/app/src/main/java/local/learning/SyncPanel.kt#L73-L240
-  - repo://android/app/src/main/java/local/learning/TransferWorker.kt#L57-L125
-  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L12-L60
+  - repo://android/app/src/main/java/app/sira/android/SyncPanel.kt#L73-L240
+  - repo://android/app/src/main/java/app/sira/android/TransferWorker.kt#L57-L125
+  - repo://android/app/src/androidTest/java/app/sira/android/TransferTest.kt#L12-L60
   - repo://crates/receiver/tests/android.rs#L1-L106
 ---
 
@@ -48,6 +48,8 @@ If delivery remains pending, check permission, LAN reachability and the receiver
 
 Test with the isolated `deviceTest` APKs, never the personal app. With an empty verification app, authorized `adb`, selected `ANDROID_SERIAL`, Local Network access and `TEST_ADDRESS` set to the Mac LAN IPv4 address, run `cargo test -p receiver --test android -- --ignored --nocapture`. It exercises lost-ack replay, mirror reads, attachment fetch and backup/restore against a disposable library.
 
+**Changing Android package identity:** `app.sira.android` is a separate installation from the old `local.learning` app. It does not inherit drafts, pending captures, pairing or the offline mirror. Keep the old app installed until you have recovered any unsent work. Use the separate `app.sira.android.verification` app for checks.
+
 ## Reading offline
 
 After an authorized sync, turn off the Mac receiver. In Library, search for a passage or browse Notes, Sources, Conversations and Boards. Tap a result to read selectable text. **Reading appearance** adjusts text size and line spacing. Back returns to your search. **Continue reading** and **Recently opened** resume the saved revision; use Browse to open the current one. The phone keeps 16 recent positions and up to 48 pins. Forgetting or replacing the Mac clears them.
@@ -65,9 +67,9 @@ With upload permission alone, check **Delivered** for a receipt and **Review: Un
 Use only an empty verification install, with owner approval for airplane mode and disposable enrollment. Keep the phone awake and unlocked. Select one device using `ANDROID_SERIAL`. In airplane mode, run:
 
 ```sh
-P=local.learning.verification
+P=app.sira.android.verification
 run_case() {
-  adb shell am instrument -w -e class "local.learning.TransferTest#$1" -e hardware true \
+  adb shell am instrument -w -e class "app.sira.android.TransferTest#$1" -e hardware true \
     "$P.test/androidx.test.runner.AndroidJUnitRunner"
 }
 run_case prepareOfflineCapture
