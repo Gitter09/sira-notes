@@ -81,7 +81,7 @@ jobs:
           rustup target add aarch64-linux-android x86_64-linux-android
           cargo install cargo-ndk --locked
       - run: ./scripts/build-android.sh
-      - run: ./gradlew :app:assembleDeviceTest :app:assembleDeviceTestAndroidTest
+      - run: ./gradlew :app:lintDebug :app:lintDeviceTest :app:lintRelease :app:assembleDeviceTest :app:assembleDeviceTestAndroidTest
         working-directory: android
       - run: sudo chown "$USER" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2

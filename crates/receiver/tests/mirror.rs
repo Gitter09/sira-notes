@@ -264,6 +264,9 @@ fn mirror_requires_a_run_grant_for_the_active_pair() -> anyhow::Result<()> {
     server.enable_mirror(ORIGIN)?;
 
     let enrollment: Value = serde_json::from_str(&server.enrollment("https://localhost").unwrap())?;
+    let der = openssl::base64::decode_block(enrollment["certificate"].as_str().unwrap())?;
+    assert_eq!(hex::encode(openssl::sha::sha256(&der)), server_pin);
+    qrcode::QrCode::new(enrollment.to_string().as_bytes())?;
     let pair = serde_json::to_vec(
         &json!({"origin_device": ORIGIN, "library_id": id, "token": enrollment["token"]}),
     )?;

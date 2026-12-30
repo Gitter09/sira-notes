@@ -9,9 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +33,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -71,7 +75,7 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var peer by remember { mutableStateOf<Peer?>(null) }
-    var enrollment by remember { mutableStateOf("") }
+    val enrollment = remember { TextFieldState() }
     var phoneId by remember { mutableStateOf("") }
     var fingerprint by remember(peer?.alias) { mutableStateOf("") }
     var endpoint by remember { mutableStateOf("") }
@@ -147,17 +151,17 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
         }
     }
 
-    val address = remember(enrollment) { enrollmentAddress(enrollment.trim()) }
+    val address = remember(enrollment.text) { enrollmentAddress(enrollment.text.toString().trim()) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents?.trim()
         when {
             text == null -> message = "Scan cancelled. You can also paste the enrollment."
             enrollmentAddress(text) == null -> {
-                enrollment = ""
-                message = "Not a Sira pairing code. Scan the code in Mac Devices."
+                enrollment.clearText()
+                message = "Scan a new code from Devices on an updated Sira Mac."
             }
             else -> {
-                enrollment = text
+                enrollment.setTextAndPlaceCursorAtEnd(text)
                 message = ""
             }
         }
@@ -174,37 +178,42 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (loaded) Text("Phone ID: $phoneId")
-                if (loaded && paired == null) {
+                if (loaded && paired?.certificate == null) {
+                    if (paired != null) {
+                        Text("Scan a new code from the same Mac to resume sync. Your pairing and offline library will stay on this phone.")
+                    }
                     Text("On your Mac, open Inbox → Devices → Start Receiving.")
                     Button(enabled = !working, onClick = {
-                        enrollment = ""
+                        enrollment.clearText()
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setOrientationLocked(false)
                             .setPrompt("Fit the entire Mac QR code inside the frame")
                             .setBeepEnabled(false).setBarcodeImageEnabled(false))
                     }) { Text("Scan Mac QR code") }
-                    OutlinedTextField(
-                        value = enrollment,
-                        onValueChange = { enrollment = it },
+                    OutlinedSecureTextField(
+                        state = enrollment,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Or paste Mac enrollment") },
                         enabled = !working,
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        textObfuscationMode = TextObfuscationMode.Hidden,
                     )
                     if (address != null) {
                         Text("Mac: $address")
-                        Text("Pairing sends all pending captures to this Mac. Match the phone ID and choose Allow Uploads on the Mac. Library access is separate.")
+                        if (paired == null) {
+                            Text("Pairing sends all pending captures to this Mac. Match the phone ID and choose Allow Uploads on the Mac. Library access is separate.")
+                        }
                     }
                     Button(
                         onClick = {
                             withLocalNetwork {
-                                val code = enrollment.trim()
-                                enrollment = ""
-                                runAction("Pairing…", "Could not pair or start sending. Check the Mac and try again.") {
+                                val code = enrollment.text.toString().trim()
+                                enrollment.clearText()
+                                val failure = if (paired == null) "Could not pair or start sending. Check the Mac and try again."
+                                    else "Could not update trust. Use a new code from the originally paired Mac library."
+                                runAction("Checking Mac…", failure) {
                                     val saved = withContext(Dispatchers.IO) {
-                                        PairDevice.pair(context, code, phoneId)
+                                        if (paired == null) PairDevice.pair(context, code, phoneId)
+                                        else PairDevice.upgrade(context, paired, code)
                                     }
                                     peer = saved
                                     endpoint = saved.endpoint
@@ -214,8 +223,9 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                             }
                         },
                         enabled = !working && address != null,
-                    ) { Text("Pair and send pending captures") }
-                } else if (paired != null) {
+                    ) { Text(if (paired == null) "Pair and send pending captures" else "Verify Mac and resume sync") }
+                }
+                if (paired != null) {
                     Text("Paired Mac: ${paired.endpoint}")
                     Text("Phone fingerprint: $fingerprint")
                     Text("$LIBRARY_ACCESS This grants read access only for the current receiver run, separately from uploads. Offline copies already on this phone remain when the grant ends.")
@@ -227,7 +237,7 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = !working,
+                        enabled = !working && paired.certificate != null,
                     ) { Text("Sync now") }
                     OutlinedTextField(
                         value = endpoint,

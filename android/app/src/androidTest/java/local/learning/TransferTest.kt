@@ -19,7 +19,9 @@ class TransferTest {
         val code = JSONObject().put("endpoint", "https://192.0.2.1:443")
             .put("library_id", "01944160-0000-7000-8000-000000000009")
             .put("pin", "0".repeat(64)).put("token", "private")
-        assertEquals("https://192.0.2.1:443", enrollmentAddress(code.toString()))
+        assertNull(enrollmentAddress(code.toString()))
+        code.put("certificate", "not a certificate")
+        assertNull(enrollmentAddress(code.toString()))
         assertNull(enrollmentAddress("https://example.org"))
         assertNull(enrollmentAddress(JSONObject(code.toString()).put("endpoint", "https://example.org").toString()))
         code.remove("token")
@@ -177,7 +179,7 @@ class TransferTest {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("hardware") == "true")
         check(context.packageName == "local.learning.verification")
         val enrollment = File(context.dataDir, "enrollment")
-        val details = enrollment.readText()
+        val (details, otherMac) = enrollment.readLines()
         enrollment.delete()
         val root = File(context.filesDir, "library")
         check(PairDevice.load(context) == null)
@@ -192,7 +194,23 @@ class TransferTest {
             val origin = installationId(context)
             val wrong = JSONObject(details).put("pin", "0".repeat(64)).toString()
             assertTrue(runCatching { PairDevice.pair(context, wrong, origin) }.isFailure)
+            assertEquals(JSONObject(details).getString("endpoint"), enrollmentAddress(details))
+            assertThrows(SSLHandshakeException::class.java) { PairDevice.pair(context, otherMac, origin) }
+            assertNull(PairDevice.load(context))
             val peer = PairDevice.pair(context, details, origin)
+            val file = File(context.noBackupFilesDir, "transfer-peer.json")
+            val legacy = JSONObject(file.readText()).apply { remove("certificate") }.toString()
+            file.writeText(legacy)
+            val previous = requireNotNull(PairDevice.load(context))
+            assertEquals(peer.copy(certificate = null), previous)
+            val other = JSONObject(details).put("library_id", java.util.UUID.randomUUID()).toString()
+            for (invalid in listOf(otherMac, other, wrong, JSONObject(details).put("certificate", "bad").toString())) {
+                assertThrows(IllegalArgumentException::class.java) { PairDevice.upgrade(context, previous, invalid) }
+                assertEquals(legacy, file.readText())
+            }
+            assertEquals(peer, PairDevice.upgrade(context, previous, details))
+            assertEquals(peer, PairDevice.load(context))
+            assertThrows(IllegalArgumentException::class.java) { PairDevice.upgrade(context, previous, details) }
             runBlocking { assertEquals(Refresh.DENIED, LibraryMirror.refresh(context, peer)) }
             Store.open(root.path).use { store ->
                 store.assignDestination(id, peer.libraryId)

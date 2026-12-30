@@ -12,15 +12,37 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
+import java.util.Base64
 import java.util.UUID
 
-data class Peer(val endpoint: String, val libraryId: String, val pin: String, val alias: String)
+data class Peer(
+    val endpoint: String, val libraryId: String, val pin: String, val alias: String,
+    val certificate: String? = null,
+)
+
+internal fun receiverCertificate(encoded: String, pin: String): X509Certificate {
+    require(encoded.length in 1..8192 && transferDigest.matches(pin))
+    val der = Base64.getDecoder().decode(encoded)
+    val expected = pin.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    require(MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(der)))
+    val leaf = try {
+        CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream()) as X509Certificate
+    } catch (error: CertificateException) {
+        throw IllegalArgumentException("Invalid receiver certificate", error)
+    }
+    require(leaf.encoded.contentEquals(der) && leaf.basicConstraints == -1)
+    return leaf
+}
 
 // Preview and pairing accept the same local receiver format. Never open a scanned URL.
 private fun enrollmentDetails(text: String): JSONObject {
     val details = JSONObject(text)
-    require(transferDigest.matches(details.getString("pin")))
+    receiverCertificate(details.getString("certificate"), details.getString("pin"))
     require(details.getString("token").isNotBlank())
     UUID.fromString(details.getString("library_id"))
     receiverEndpoint(details.getString("endpoint"))
@@ -48,6 +70,7 @@ object PairDevice {
             details.getString("library_id"),
             details.getString("pin"),
             "learning-transfer-${UUID.randomUUID()}",
+            details.getString("certificate"),
         )
         val token = details.getString("token")
         require(origin.isNotBlank())
@@ -96,7 +119,18 @@ object PairDevice {
         }
         val saved = JSONObject(bytes.toString(Charsets.UTF_8))
         return Peer(saved.getString("endpoint"), saved.getString("library_id"),
-            saved.getString("pin"), saved.getString("alias"))
+            saved.getString("pin"), saved.getString("alias"), saved.optString("certificate").ifEmpty { null })
+    }
+
+    // A legacy pairing already authenticates the Mac. Never replace its key, grants or mirror.
+    @Synchronized
+    fun upgrade(context: Context, previous: Peer, enrollment: String): Peer {
+        require(previous.certificate == null && load(context) == previous)
+        val details = enrollmentDetails(enrollment)
+        require(details.getString("library_id") == previous.libraryId && details.getString("pin") == previous.pin)
+        val updated = previous.copy(certificate = details.getString("certificate"))
+        save(context, updated)
+        return updated
     }
 
     @Synchronized
@@ -118,7 +152,8 @@ object PairDevice {
 
     private fun save(context: Context, peer: Peer) {
         val data = JSONObject().put("endpoint", peer.endpoint).put("library_id", peer.libraryId)
-            .put("pin", peer.pin).put("alias", peer.alias).toString().toByteArray(Charsets.UTF_8)
+            .put("pin", peer.pin).put("alias", peer.alias).put("certificate", peer.certificate)
+            .toString().toByteArray(Charsets.UTF_8)
         val file = pairingFile(context)
         val output = file.startWrite()
         try {

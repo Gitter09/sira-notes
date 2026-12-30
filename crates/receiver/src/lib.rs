@@ -91,7 +91,16 @@ impl Receiver {
         }
     }
     pub fn enrollment(&self, endpoint: &str) -> Option<String> {
-        self.challenge.as_ref().map(|c|json!({"endpoint":endpoint,"library_id":self.library,"token":c.token,"pin":self.identity.pin()}).to_string())
+        self.challenge.as_ref().map(|challenge| {
+            json!({
+                "endpoint": endpoint,
+                "library_id": self.library,
+                "token": challenge.token,
+                "pin": self.identity.pin(),
+                "certificate": self.identity.certificate(),
+            })
+            .to_string()
+        })
     }
     pub fn handle(
         &mut self,

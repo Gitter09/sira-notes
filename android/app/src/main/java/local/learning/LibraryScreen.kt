@@ -1,136 +1,169 @@
 package local.learning
 
-import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import uniffi.learning_bridge.BridgeException
+import uniffi.learning_bridge.ShelfPage
 
 @Composable
 internal fun LibraryScreen(onSettings: () -> Unit) {
+    PairedLibrary(onSettings) { peer -> OfflineLibrary(peer) }
+}
+
+@Composable
+internal fun PairedLibrary(onSettings: () -> Unit, content: @Composable (Peer) -> Unit) {
     val context = LocalContext.current.applicationContext
+    val change by TransferWorker.changes.collectAsState()
     var attempt by remember { mutableIntStateOf(0) }
-    var pairing by remember(context, attempt) { mutableStateOf<Result<Peer?>?>(null) }
-    LaunchedEffect(context, attempt) {
-        pairing = libraryAttempt { withContext(Dispatchers.IO) { PairDevice.load(context) } }
+    val pairing by produceState<Result<Peer?>?>(null, change, attempt) {
+        value = withContext(Dispatchers.IO) { runCatching { PairDevice.load(context) } }
     }
-    val state = pairing
-    val peer = state?.getOrNull()
+    val peer = pairing?.getOrNull()
     when {
-        state == null -> Column(Modifier.padding(20.dp)) { LibraryStatus("Opening offline library…") }
-        state.isFailure -> Column(Modifier.padding(20.dp)) {
-            LibraryStatus("Could not open pairing settings.")
-            TextButton(onClick = { attempt++ }) { Text("Retry") }
-        }
-        peer == null -> Column(Modifier.padding(20.dp)) {
-            LibraryStatus("Pair with your Mac in Settings to start using the offline library.")
-            TextButton(onClick = onSettings) { Text("Open Settings") }
-        }
-        else -> key(peer.alias) { OfflineLibrary(context, peer) }
+        pairing == null -> Message("Opening offline library…")
+        pairing?.isFailure == true -> Message("Could not open pairing settings.", "Retry") { attempt++ }
+        peer == null -> Message("Pair with your Mac in Settings to start using the offline library.", "Open Settings", onSettings)
+        else -> key(peer.alias) { content(peer) }
     }
 }
 
 @Composable
-private fun OfflineLibrary(context: Context, peer: Peer) {
+private fun OfflineLibrary(peer: Peer) {
+    val browser = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var id by rememberSaveable { mutableStateOf<String?>(null) }
+    var revision by rememberSaveable { mutableStateOf<String?>(null) }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    val selected = id
+    if (selected != null) {
+        BackHandler { id = null }
+        ReaderScreen(peer, selected, revision, offset) { id = null }
+    } else browser.SaveableStateProvider("browse") {
+        LibraryBrowser(peer) { target, version, start ->
+            revision = version
+            offset = start
+            id = target
+        }
+    }
+}
+
+@Composable
+internal fun LibraryBrowser(peer: Peer, open: (String, String?, Int) -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val history = remember(peer.alias) { ReadingHistory(context, peer) }
     var query by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var kind by rememberSaveable { mutableStateOf<String?>(null) }
+    var cursor by rememberSaveable { mutableStateOf<String?>(null) }
     val text = query.trim()
-    val scroll = key(text) { rememberLazyListState() }
+    val scroll = key(text, kind, cursor) { rememberLazyListState() }
+    val change by TransferWorker.changes.collectAsState()
+    val home = text.isEmpty() && kind == null && cursor == null
+    var pins by remember { mutableStateOf(history.pins) }
+    val recent = remember { history.recent }
     var attempt by remember { mutableIntStateOf(0) }
-    var page by remember(text, attempt) { mutableStateOf<Result<JSONObject>?>(null) }
-    LaunchedEffect(context, peer.alias, text, attempt) {
-        if (text.isNotEmpty()) delay(250)
-        page = libraryAttempt {
-            libraryQuery(context, peer, "search", JSONObject().put("inbox", false).put("limit", 40).apply {
-                if (text.isNotEmpty()) put("text", text)
-            }).also { it.getJSONArray("items") }
+    var result by remember(text, kind, cursor, change, attempt) {
+        mutableStateOf<Result<Pair<ShelfPage, Map<String, String>>>?>(null)
+    }
+    LaunchedEffect(text, kind, cursor, change, attempt) {
+        if (text.isNotEmpty()) delay(220)
+        result = try {
+            Result.success(LibraryMirror.shelf(context, peer, text, kind, cursor, if (home) pins + recent else emptyList()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
-    val result = page?.getOrNull()
-    val rows = remember(result) {
-        result?.getJSONArray("items")?.let { array -> List(array.length()) { array.getJSONObject(it) } }.orEmpty()
-    }
+    val page = result?.getOrNull()?.first
+    val titles = result?.getOrNull()?.second.orEmpty()
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { value ->
-                if (value.trim() != text) selected = null
-                query = value
-            },
+        OutlinedTextField(query, { query = it; cursor = null }, singleLine = true,
             label = { Text("Search offline library") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((value, label) in listOf(null to "All", "note" to "Notes", "source" to "Sources",
+                "conversation" to "Conversations", "board" to "Boards")) {
+                FilterChip(kind == value, { kind = value; cursor = null }, { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ))
+            }
+        }
         when {
-            page == null -> Column(Modifier.padding(20.dp)) { LibraryStatus("Loading library…") }
-            result == null -> Column(Modifier.padding(20.dp)) {
-                LibraryStatus("Could not read the offline library.")
-                TextButton(onClick = { attempt++ }) { Text("Retry") }
-            }
-            rows.isEmpty() -> Column(Modifier.padding(20.dp)) {
-                LibraryStatus(if (text.isEmpty()) "Nothing saved in this offline library yet." else "No matches in the offline library.")
-            }
-            else -> LazyColumn(
-                state = scroll,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            ) {
-                items(rows, key = { it.getString("id") }) { row ->
-                    val id = row.getString("id")
-                    val expanded = selected == id
-                    val kind = row.getString("kind").replaceFirstChar { it.uppercase() }
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(
-                            role = Role.Button,
-                            onClickLabel = if (expanded) "Close preview" else "Read preview",
-                        ) { selected = if (expanded) null else id }.padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(row.libraryText("title") ?: kind, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-                        if (!expanded) row.libraryText("snippet")?.let {
-                            Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Serif)
+            result == null -> Message("Loading library…")
+            page == null -> Message(when (result?.exceptionOrNull()) {
+                is BridgeException.Unsupported -> "Sync with your Mac to replace this incompatible snapshot."
+                is BridgeException.Invalid -> "Try a shorter or more specific search."
+                else -> "Could not read the offline library."
+            }, "Retry") { attempt++ }
+            else -> LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                item {
+                    val stamp = page.refreshedAt?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) }
+                    val status = when (history.refresh) {
+                        Refresh.DENIED -> if (stamp == null) "Upload only. Allow library access on your Mac." else "Read access withdrawn. Showing the last offline copy."
+                        Refresh.UNREACHABLE, Refresh.FAILED, Refresh.REBUILD_REQUIRED -> "Refresh failed. Sync again in Settings."
+                        Refresh.PUBLICATION_UNCONFIRMED -> "Refresh not confirmed. Sync again in Settings."
+                        else -> if (stamp == null && page.rows.isEmpty()) "No snapshot yet. Allow library access on your Mac and sync in Settings." else null
+                    }
+                    if (status != null) Text(status)
+                    if (stamp != null) Text("Offline copy · $stamp", style = MaterialTheme.typography.labelMedium)
+                    if (page.restarted) Text("Library changed. Showing the first page.")
+                }
+                if (home) {
+                    val visible = recent.filter { it in titles }
+                    for ((heading, ids) in listOf("Continue reading" to visible.take(1), "Pinned" to pins.filter { it in titles },
+                        "Recently opened" to visible.drop(1))) {
+                        if (ids.isNotEmpty()) item { Heading(heading) }
+                        items(ids, key = { "$heading:$it" }) { target ->
+                            Entry(titles.getValue(target), "", {
+                                val resume = history.resume(target)
+                                open(target, resume?.first, resume?.second ?: 0)
+                            }, if (heading == "Pinned") "Unpin" else null) {
+                                history.toggle(target); pins = history.pins
+                            }
                         }
                     }
-                    if (expanded) LibraryPreview(context, peer, id, row.getString("revision_id"), row.getString("kind"))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (page.rows.isNotEmpty()) item { Heading("Browse") }
                 }
-                if (result.optBoolean("truncated")) item {
-                    Text("Showing the first 40 results. Narrow your search to find more.", Modifier.padding(vertical = 12.dp))
+                if (page.rows.isEmpty() && page.refreshedAt != null) item {
+                    Text(if (home) "Nothing saved in this offline library yet." else "No matches in the offline library.", Modifier.padding(vertical = 16.dp))
+                }
+                if (pins.size >= 48) item { Text("48 pins saved. Unpin an item to add another.") }
+                items(page.rows, key = { it.id }) { row ->
+                    Entry(row.title.ifBlank { row.kind }, row.snippet, { open(row.id, row.revision, row.offset.toInt()) },
+                        if (row.id in pins) "Unpin" else if (pins.size < 48) "Pin" else null) {
+                        history.toggle(row.id); pins = history.pins
+                        if (home) attempt++
+                    }
+                }
+                item {
+                    Row {
+                        if (cursor != null) TextButton(onClick = { cursor = null }) { Text("First page") }
+                        page.next?.let { next -> TextButton(onClick = { cursor = next }) { Text("Next page") } }
+                    }
                 }
             }
         }
@@ -138,63 +171,28 @@ private fun OfflineLibrary(context: Context, peer: Peer) {
 }
 
 @Composable
-private fun LibraryPreview(context: Context, peer: Peer, id: String, revision: String, kind: String) {
-    var attempt by remember(id, revision) { mutableIntStateOf(0) }
-    var detail by remember(id, revision, attempt) { mutableStateOf<Result<JSONObject>?>(null) }
-    LaunchedEffect(context, peer.alias, id, revision, attempt) {
-        detail = libraryAttempt {
-            val arguments = JSONObject().put("id", id).put("revision_id", revision)
-                .put("limit", if (kind == "note" || kind == "conversation") 20 else 100)
-            libraryQuery(context, peer, "read", arguments)
-        }
-    }
-    val result = detail?.getOrNull()
-    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when {
-            detail == null -> LibraryStatus("Loading preview…")
-            result == null -> {
-                LibraryStatus("Could not read this preview.")
-                TextButton(onClick = { attempt++ }) { Text("Retry preview") }
-            }
-            else -> {
-                val passages = remember(result) {
-                    buildList {
-                        val blocks = result.optJSONArray("blocks") ?: result.optJSONArray("messages")
-                        if (blocks != null) for (index in 0 until blocks.length()) {
-                            blocks.getJSONObject(index).libraryText("content")?.let { add(it) }
-                        }
-                        if (isEmpty()) result.libraryText("content")?.let { add(it) }
-                    }
-                }
-                if (passages.isEmpty()) LibraryStatus("No text preview available offline.")
-                passages.forEach { Text(it, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Serif) }
-                if (!result.isNull("next_offset")) Text("More text exists beyond this preview.")
-            }
-        }
-    }
+private fun Heading(label: String) {
+    Text(label, Modifier.padding(top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
-private fun LibraryStatus(message: String) {
-    Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge)
+private fun Entry(title: String, snippet: String, open: () -> Unit, action: String?, toggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = open).padding(vertical = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            if (snippet.isNotBlank()) Text(snippet, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontFamily = FontFamily.Serif, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (action != null) TextButton(onClick = toggle) { Text(action) }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-private fun JSONObject.libraryText(field: String): String? =
-    if (isNull(field)) null else getString(field).takeIf { it.isNotBlank() }
-
-private suspend fun libraryQuery(context: Context, peer: Peer, operation: String, arguments: JSONObject): JSONObject =
-    withContext(Dispatchers.IO) {
-        check(PairDevice.load(context)?.alias == peer.alias)
-        val request = JSONObject().put("operation", operation).put("arguments", arguments)
-        val reply = JSONObject(LibraryMirror.query(context, request.toString()))
-        check(PairDevice.load(context)?.alias == peer.alias && reply.getString("library_id") == peer.libraryId)
-        reply.getJSONObject("result")
+@Composable
+private fun Message(message: String, action: String? = null, click: () -> Unit = {}) {
+    Column(Modifier.padding(20.dp)) {
+        Text(message)
+        if (action != null) TextButton(onClick = click) { Text(action) }
     }
-
-private inline fun <T> libraryAttempt(block: () -> T): Result<T> = try {
-    Result.success(block())
-} catch (error: CancellationException) {
-    throw error
-} catch (error: Exception) {
-    Result.failure(error)
 }

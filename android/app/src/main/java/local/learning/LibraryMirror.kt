@@ -1,6 +1,7 @@
 package local.learning
 
 import android.content.Context
+import androidx.core.content.edit
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -29,10 +30,28 @@ object LibraryMirror {
             return@synchronized store.history(peer?.libraryId, null, filter, before, captureId)
         }
         try {
-            local(context, peer) { store.history(peer.libraryId, it, filter, before, captureId) }
+            local(context, peer) { store.history(peer.libraryId, it, filter, before, captureId) }.copy(alias = peer.alias)
         } catch (_: BridgeException) {
             // A broken or incompatible snapshot must not hide the phone's own originals.
             store.history(peer.libraryId, null, filter, before, captureId).copy(reviewUnavailable = true)
+        }
+    }
+
+    internal suspend fun shelf(context: Context, peer: Peer, text: String, kind: String?, cursor: String?, ids: List<String>) =
+        withContext(Dispatchers.IO) {
+            local(context, peer) {
+                it.shelf(text, kind, cursor) to if (ids.isEmpty()) emptyMap() else it.readingTitles(ids)
+            }
+        }
+
+    internal suspend fun read(context: Context, peer: Peer, id: String, revision: String?, offset: Int) =
+        withContext(Dispatchers.IO) { local(context, peer) { it.readPage(id, revision, offset.toUInt()) } }
+
+    internal suspend fun cached(context: Context, peer: Peer, digest: String) = withContext(Dispatchers.IO) {
+        try {
+            local(context, peer) { it.assetPath(digest) }
+        } catch (_: BridgeException.NotFound) {
+            null
         }
     }
 
@@ -87,8 +106,11 @@ object LibraryMirror {
 
     /** Downloads and verifies an attachment on demand; null means mirror access is disabled. */
     suspend fun fetch(context: Context, digest: String): String? = withContext(Dispatchers.IO) {
+        download(context, paired(context), digest)
+    }
+
+    internal suspend fun download(context: Context, peer: Peer, digest: String): String? = withContext(Dispatchers.IO) {
         require(transferDigest.matches(digest)) { "Invalid asset digest" }
-        val peer = paired(context)
         // Keep the opened descriptor, not a reopenable path, while outside the pairing lock.
         // Forget can unlink it immediately; an in-flight download cannot recreate the old stage.
         val (stage, output) = synchronized(PairDevice) {
@@ -147,6 +169,7 @@ object LibraryMirror {
 
     // Called while PairDevice's pairing monitor is held.
     internal fun wipe(context: Context) {
+        context.getSharedPreferences("reading", Context.MODE_PRIVATE).edit { clear() }
         if (!root(context).deleteRecursively()) throw IOException("Could not remove the previous library mirror")
     }
 
