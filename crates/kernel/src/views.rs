@@ -127,6 +127,91 @@ fn live_id(db: &Connection, id: &str) -> Result<String> {
         .ok_or_else(|| missing("live public object"))
 }
 
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Collection {
+    members: Vec<String>,
+    pinned: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum CollectionEdit {
+    Rename { title: String },
+    Pin { enabled: bool },
+    Membership { object_id: String, enabled: bool },
+}
+
+fn collection_title(title: &str) -> Result<&str> {
+    let title = title.trim();
+    if title.is_empty() || title.len() > 1024 {
+        return Err(invalid("collection title must be 1–1024 bytes"));
+    }
+    Ok(title)
+}
+
+pub(crate) fn create_collection(w: &Write<'_>, input: Value) -> Result<Value> {
+    let title = collection_title(field(&input, "title")?)?;
+    let id = w.create(
+        "collection",
+        Some(title),
+        None,
+        &serde_json::to_value(Collection::default())?,
+        false,
+    )?;
+    Ok(json!({"id":id,"version":1,"revision_id":w.revision(&id)?}))
+}
+
+pub(crate) fn update_collection(w: &Write<'_>, mut input: Value) -> Result<Value> {
+    let id = field(&input, "id")?.to_owned();
+    let expected = input["expected_version"]
+        .as_i64()
+        .ok_or_else(|| invalid("missing expected version"))?;
+    w.require(&id, expected)?;
+    let (mut title, metadata): (String, String) =
+        w.db.query_row(
+            "SELECT r.title,r.metadata FROM objects o JOIN revisions r ON r.id=o.current_revision
+         WHERE o.id=?1 AND o.kind='collection'",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| missing("collection"))?;
+    let mut collection: Collection = serde_json::from_str(&metadata)?;
+    let fields = input
+        .as_object_mut()
+        .ok_or_else(|| invalid("expected collection edit"))?;
+    for key in ["action", "id", "expected_version"] {
+        fields.remove(key);
+    }
+    match serde_json::from_value(input)? {
+        CollectionEdit::Rename { title: name } => title = collection_title(&name)?.to_owned(),
+        CollectionEdit::Pin { enabled } => collection.pinned = enabled,
+        CollectionEdit::Membership { object_id, enabled } => {
+            let member = live_id(w.db, &object_id)?;
+            if enabled && !w.db.prepare("SELECT 1 FROM objects WHERE id=? AND kind NOT IN ('collection','block','message')")?.exists([&member])? {
+                return Err(invalid("collections contain top-level items only"));
+            }
+            let mut aliases = w.db.prepare("SELECT id FROM canonical WHERE live_id=?")?;
+            let aliases = aliases
+                .query_map([&member], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<HashSet<_>>>()?;
+            collection.members.retain(|id| !aliases.contains(id));
+            if enabled {
+                collection.members.push(member);
+            }
+        }
+    }
+    let version = w.revise(
+        &id,
+        expected,
+        Some(&title),
+        None,
+        &serde_json::to_value(collection)?,
+    )?;
+    Ok(json!({"id":id,"version":version,"revision_id":w.revision(&id)?}))
+}
+
 pub(crate) fn create(w: &Write<'_>, input: Value) -> Result<Value> {
     let Create::Board { title } = serde_json::from_value(input)?;
     if title.trim().is_empty() {

@@ -53,17 +53,30 @@ const MESSAGES: &str = "SELECT m.id,r.content,m.role AS locator,o.created_sequen
 
 impl Mirror {
     pub fn shelf(&self, text: &str, kind: Option<&str>, cursor: Option<&str>) -> Result<ShelfPage> {
+        self.collection_shelf(text, kind, cursor, None)
+    }
+
+    pub fn collection_shelf(
+        &self,
+        text: &str,
+        kind: Option<&str>,
+        cursor: Option<&str>,
+        collection_id: Option<&str>,
+    ) -> Result<ShelfPage> {
         let tx = self.db.unchecked_transaction()?;
         if text.len() > 4096 || kind.is_some_and(|k| k.len() > 64) {
             return Err(invalid("shelf query too long"));
         }
-        let mut input = json!({"text":text.trim(),"kind":kind});
+        let mut input = json!({"text":text.trim(),"kind":kind,"collection_id":collection_id});
         if let Some(cursor) = cursor {
             input["cursor"] = json!(cursor);
         }
         let (mut result, restarted) = match query::search::shelf(&tx, input) {
             Err(Error::StaleCursor) => (
-                query::search::shelf(&tx, json!({"text":text.trim(),"kind":kind}))?,
+                query::search::shelf(
+                    &tx,
+                    json!({"text":text.trim(),"kind":kind,"collection_id":collection_id}),
+                )?,
                 true,
             ),
             other => (other?, false),
@@ -192,6 +205,32 @@ fn default_title(kind: &str) -> &str {
         "source" => "Source",
         _ => "Untitled",
     }
+}
+
+pub(crate) fn matches_passage(db: &Connection, source: &Value, kind: &str) -> Result<bool> {
+    let revision = source["revision_id"].as_str().ok_or_else(super::bad)?;
+    let anchor = source["anchor"].as_str().ok_or_else(super::bad)?;
+    let quote = source["quote"].as_str().ok_or_else(super::bad)?;
+    if let Some(sql) = passage_query(kind) {
+        return Ok(db
+            .prepare(&format!(
+                "{} SELECT 1 FROM ({sql}) WHERE id=?2 AND instr(content,?3)>0",
+                query::VISIBILITY
+            ))?
+            .exists(params![revision, anchor, quote])?);
+    }
+    let id = source["object_id"].as_str().ok_or_else(super::bad)?;
+    if anchor != id {
+        return Ok(false);
+    }
+    Ok(db
+        .prepare(
+            "SELECT 1 FROM revisions r LEFT JOIN captures c ON c.id=r.object_id
+        JOIN objects o ON o.id=r.object_id WHERE r.id=?1 AND (
+        instr(r.content,?2)>0 OR instr(json_extract(r.metadata,'$.selector.quote'),?2)>0 OR
+        (r.id=o.current_revision AND instr(json_extract(c.metadata,'$.comment'),?2)>0))",
+        )?
+        .exists(params![revision, quote])?)
 }
 
 fn passage_query(kind: &str) -> Option<&'static str> {

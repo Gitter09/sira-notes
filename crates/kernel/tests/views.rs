@@ -29,6 +29,46 @@ fn read(library: &mut Library, id: &Value) -> Value {
 }
 
 #[test]
+fn collections_share_objects_without_owning_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = Library::init(dir.path().join("library")).unwrap();
+    let note = write(
+        &mut lib,
+        "note",
+        "create",
+        json!({"kind":"note","title":"DNS","text":"old address"}),
+    )
+    .unwrap();
+    for name in ["Networks", "Review"] {
+        let c = write(
+            &mut lib,
+            name,
+            "create",
+            json!({"kind":"collection","title":name}),
+        )
+        .unwrap();
+        write(&mut lib,&format!("add-{name}"),"update",json!({"action":"collection","id":c["id"],"expected_version":1,"op":"membership","object_id":note["id"],"enabled":true})).unwrap();
+        assert_eq!(
+            read(&mut lib, &c["id"])["metadata"]["members"],
+            json!([note["id"]])
+        );
+        if name == "Review" {
+            write(&mut lib,"rename","update",json!({"action":"collection","id":c["id"],"expected_version":2,"op":"rename","title":"Later"})).unwrap();
+            write(&mut lib,"remove","update",json!({"action":"collection","id":c["id"],"expected_version":3,"op":"membership","object_id":note["id"],"enabled":false})).unwrap();
+            assert_eq!(read(&mut lib, &c["id"])["metadata"]["members"], json!([]));
+            write(
+                &mut lib,
+                "trash",
+                "update",
+                json!({"action":"trash","id":c["id"],"expected_version":4}),
+            )
+            .unwrap();
+        }
+    }
+    assert_eq!(read(&mut lib, &note["id"])["title"], "DNS");
+}
+
+#[test]
 fn placements_share_one_note_and_undo_preserves_citations() {
     let dir = tempfile::tempdir().unwrap();
     let mut library = Library::init(dir.path().join("library")).unwrap();

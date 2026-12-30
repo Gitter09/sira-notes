@@ -80,8 +80,8 @@ impl Library {
         }
         insert_capture(&tx, manifest, &manifest_digest, "save_capture")?;
         tx.execute(
-            "INSERT INTO outbox(capture_id, state, frozen) VALUES (?1, 'pending', 0)",
-            [&manifest.id],
+            "INSERT INTO outbox(capture_id, state, frozen, destination_library) VALUES (?1, 'pending', 0, ?2)",
+            params![manifest.id, manifest.metadata["passage"]["library_id"].as_str()],
         )?;
         actor(&tx, &client)?;
         let result = SaveResult {
@@ -151,11 +151,14 @@ impl Library {
                 })?;
             updated.assets.clear();
             updated.metadata = replacement.clone();
+            if let Some(passage) = expected.metadata.get("passage") {
+                updated.metadata["passage"] = passage.clone();
+            }
             updated.metadata["derived_from"] = serde_json::json!(expected.id);
             insert_capture(&tx, &updated, &updated.digest()?, "save_capture")?;
             tx.execute(
-                "INSERT INTO outbox(capture_id, state, frozen) VALUES (?1, 'pending', 0)",
-                [&updated.id],
+                "INSERT INTO outbox(capture_id, state, frozen, destination_library) VALUES (?1, 'pending', 0, ?2)",
+                params![updated.id,updated.metadata["passage"]["library_id"].as_str()],
             )?;
             SaveResult {
                 id: updated.id,
@@ -285,6 +288,14 @@ impl Library {
             return Ok(receipt);
         }
         let destination_library = self.id()?;
+        if manifest.metadata["passage"]["library_id"]
+            .as_str()
+            .is_some_and(|id| id != destination_library)
+        {
+            return Err(Error::Conflict(
+                "quoted passage belongs to another library".into(),
+            ));
+        }
         install_assets(&self.root, manifest, staged_files, false)?;
         let tx = self
             .conn
@@ -424,6 +435,9 @@ impl Library {
                 return Err(Error::Conflict("capture is already delivered".into()));
             }
         } else if assigned.as_deref() != Some(destination) {
+            if tx.prepare("SELECT 1 FROM captures WHERE id=?1 AND json_extract(metadata,'$.passage.library_id')<>?2")?.exists(params![id,destination])? {
+                return Err(Error::Conflict("A quoted passage belongs to a different library. Review the quote and save a separate capture instead.".into()));
+            }
             tx.execute(
                 "UPDATE outbox SET destination_library = ?2, attempts = 0, next_attempt = NULL, error_code = NULL
                  WHERE capture_id = ?1",

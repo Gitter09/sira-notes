@@ -382,6 +382,7 @@ fn mutation(op: &str, input: &Value) -> Result<Mutation> {
             "source" | "excerpt" => Ok(anchor::create),
             "predicate" => Ok(relation::create),
             "board" => Ok(crate::views::create),
+            "collection" => Ok(crate::views::create_collection),
             _ => Err(invalid("unknown create kind")),
         },
         "capture" => match field(input, "kind")? {
@@ -394,6 +395,7 @@ fn mutation(op: &str, input: &Value) -> Result<Mutation> {
             "edit" | "move" | "split" => Ok(document::update),
             "revise_source" => Ok(anchor::update),
             "board" => Ok(crate::views::update),
+            "collection" => Ok(crate::views::update_collection),
             "accept" | "retire" | "correct" => Ok(relation::update),
             "alias" | "define_property" | "set_membership" | "set_type" | "set_property"
             | "merge" | "undo_merge" | "trash" | "restore" => Ok(crate::identity::update),
