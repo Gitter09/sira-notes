@@ -399,8 +399,8 @@ impl Mirror {
             return Err(mismatch());
         }
         // v4 only appends projected tables and rebuilds the derived search index.
-        // Do not assume future library migrations also preserve mirror row IDs.
-        if version == 3 && store::LATEST == 4 {
+        // v5 only changes the non-projected outbox. Both preserve mirror row IDs.
+        if matches!(version, 3 | 4) && store::LATEST == 5 {
             store::apply_migrations(&tx, version)?;
             if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
                 return Err(bad());
@@ -489,7 +489,10 @@ impl Mirror {
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
         let version: usize = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if version == 0 || version == store::LATEST || (version == 3 && store::LATEST == 4) {
+        if version == 0
+            || version == store::LATEST
+            || (matches!(version, 3 | 4) && store::LATEST == 5)
+        {
             return Err(mismatch());
         }
         db.query_row("SELECT seq FROM library WHERE id=?", [library], |r| {

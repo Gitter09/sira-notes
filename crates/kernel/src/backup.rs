@@ -71,6 +71,10 @@ impl Library {
         db.pragma_update(None, "trusted_schema", "OFF")?;
         let version = verify(&db)?;
         copy_assets(&db, version, snapshot, &image)?;
+        if version >= 5 {
+            // The live phone may have offered a capture after this snapshot was taken.
+            db.execute("UPDATE outbox SET frozen = 1 WHERE frozen = 0", [])?;
+        }
         if version >= 2 {
             db.execute(
                 "UPDATE outbox SET destination_library = NULL, attempts = 0, next_attempt = NULL, error_code = NULL \

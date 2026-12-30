@@ -298,6 +298,7 @@ fn previous_schema_reindexes_offline_and_preserves_pending_originals() {
          DROP TABLE property_values; DROP TABLE object_types; DROP TABLE type_properties;
          DROP TABLE properties; DROP TABLE aliases; DROP TABLE search_fts;
          CREATE VIRTUAL TABLE search_fts USING fts5(object_id UNINDEXED,title,body,tokenize='unicode61');
+         ALTER TABLE outbox DROP COLUMN frozen;
          PRAGMA user_version=3;"
     ).unwrap();
     assert!(Mirror::open(&path, &uuid::Uuid::now_v7().to_string()).is_err());

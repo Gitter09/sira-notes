@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import uniffi.learning_bridge.BridgeException
 
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
     var draft: Draft? by mutableStateOf(null)
@@ -50,6 +51,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private var cleared = false
     private var ocrJob: Job? = null
     private var ocrSaving = false
+    var correction: Draft? by mutableStateOf(null)
+        private set
+    private var correctionSource: Item? = null
+    private var correctionRequest = ""
 
     init {
         enqueue("Couldn't open the local library.") {
@@ -232,6 +237,53 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         val (inbox, reading) = withContext(Dispatchers.IO) { library.inbox() to library.recent() }
         items = inbox
         recent = reading
+    }
+
+    fun beginCorrection(item: Item) {
+        if (busy || review != null || recognizing != null || correction != null) return
+        clearNotice()
+        correctionSource = item
+        correctionRequest = java.util.UUID.randomUUID().toString()
+        correction = item.asDraft()
+    }
+
+    fun editCorrection(value: Draft) {
+        if (!busy && correction?.id == value.id) {
+            clearNotice()
+            correction = value
+        }
+    }
+
+    fun cancelCorrection() {
+        if (!busy) {
+            correctionSource = null
+            correction = null
+            clearNotice()
+        }
+    }
+
+    fun saveCorrection() {
+        val edited = correction ?: return
+        if (busy) return
+        val original = checkNotNull(correctionSource)
+        enqueue("Couldn't save the correction. Your edits are still here.") {
+            val library = checkNotNull(store)
+            val id = try {
+                withContext(Dispatchers.IO) { library.correct(original, edited, correctionRequest) }
+            } catch (e: BridgeException.Invalid) {
+                error(e.detail)
+                return@enqueue
+            } catch (_: BridgeException.Conflict) {
+                error("This capture changed. Cancel and reopen it to review the latest text.")
+                refresh(library)
+                return@enqueue
+            }
+            correctionSource = null
+            correction = null
+            notice = if (id == original.id) "Correction saved" else "Linked follow-up saved"
+            TransferWorker.schedule(getApplication())
+            attempt("Saved on phone, but couldn't refresh the inbox.") { refresh(library) }
+        }
     }
 
     fun recognize(item: Item, photo: Part) {

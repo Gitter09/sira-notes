@@ -131,7 +131,7 @@ fn upgrade_keeps_verified_old_snapshot_in_sibling() {
     let id = v1_library(&root, "");
     assert_eq!(Library::open(&root).unwrap().id().unwrap(), id);
     let upgraded = Connection::open(root.join("library.sqlite3")).unwrap();
-    assert_eq!(version(&upgraded), 4);
+    assert_eq!(version(&upgraded), 5);
     let sibling = dir
         .path()
         .read_dir()
@@ -187,7 +187,7 @@ fn v2_upgrade_and_snapshot_restore_preserve_search() {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .starts_with("library.pre-v4-")
+                .starts_with("library.pre-v5-")
         })
         .unwrap();
     let snapshot_db = Connection::open(snapshot.join("library.sqlite3")).unwrap();
@@ -204,7 +204,7 @@ fn v2_upgrade_and_snapshot_restore_preserve_search() {
     );
     for path in [root, restored] {
         let db = Connection::open(path.join("library.sqlite3")).unwrap();
-        assert_eq!(version(&db), 4);
+        assert_eq!(version(&db), 5);
         assert_eq!(
             db.query_row(
                 "SELECT object_id FROM search_fts WHERE search_fts MATCH 'needle'",

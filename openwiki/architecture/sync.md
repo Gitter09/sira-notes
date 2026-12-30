@@ -5,6 +5,8 @@ description: Two independent sync flows with distinct permissions, retention and
 status: active
 tags: [sync, privacy, offline]
 sources:
+  - repo://crates/kernel/src/outbox.rs#L96-L205
+  - repo://crates/kernel/tests/correction.rs#L45-L140
   - repo://android/app/src/main/java/local/learning/TransferWorker.kt#L20-L130
   - repo://crates/receiver/src/lib.rs#L25-L119
   - repo://crates/receiver/src/lib.rs#L168-L217
@@ -23,6 +25,8 @@ sources:
 [Wiki index](../index.md) · [Device setup](../operations/devices.md) · [Native clients](../reference/clients.md)
 
 **Android → Mac: capture delivery.** The phone keeps originals and a persistent outbox. Background work retries network failures; **Sync now** can also retry items needing attention. The phone records delivery only after accepting a matching receipt. Retrying an interrupted commit does not create a second Inbox item.
+
+**Correction and delivery compete for one write lock.** Before the first claim, a correction updates the local capture revision, manifest digest and search index together. A claim permanently freezes the payload before the sender reads it. If the claim wins, a correction creates a separate pending capture linked to the unchanged original. Losing a receipt, changing destinations or [restoring a backup](../operations/recovery.md) never unfreezes it.
 
 **Mac → Android: read-only mirror.** Pairing alone grants uploads, not reads. **Inbox → Devices → Allow Library Access** or `receive --mirror "$ORIGIN"` authorizes one active pairing for this run. Rust checks the origin, TLS client certificate pin and destination library for every request. Each pairing gets a fresh selection ID per run, so a stale action cannot authorize a replacement even if its certificate is unchanged. Withdrawal denies future reads without disabling uploads. Mirror access shares the entire visible text library, including saved conversations, history, evidence and attachment descriptors, not just the phone's captures.
 

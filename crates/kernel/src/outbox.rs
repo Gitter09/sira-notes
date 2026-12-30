@@ -80,13 +80,134 @@ impl Library {
         }
         insert_capture(&tx, manifest, &manifest_digest, "save_capture")?;
         tx.execute(
-            "INSERT INTO outbox(capture_id, state) VALUES (?1, 'pending')",
+            "INSERT INTO outbox(capture_id, state, frozen) VALUES (?1, 'pending', 0)",
             [&manifest.id],
         )?;
         actor(&tx, &client)?;
         let result = SaveResult {
             id: manifest.id.clone(),
             version: 1,
+        };
+        save_request(&tx, &client, request_id, &digest, &result)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub fn correct_capture(
+        &mut self,
+        expected: &CaptureManifest,
+        replacement: &serde_json::Value,
+        request_id: &str,
+    ) -> Result<SaveResult> {
+        validate_request(request_id)?;
+        let before = expected.digest()?;
+        let digest = command_digest(("correct_capture", &before, replacement))?;
+        let client = self.id()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(result) = request(&tx, &client, request_id, &digest)? {
+            return Ok(result);
+        }
+        let (version, frozen, stored): (i64, bool, String) = tx.query_row(
+            "SELECT o.version, q.frozen OR q.state <> 'pending' OR q.attempts > 0, c.manifest_digest
+             FROM outbox q JOIN captures c ON c.id=q.capture_id JOIN objects o ON o.id=c.id
+             WHERE c.id=?1 AND o.inbox=1 AND o.trash_sequence IS NULL",
+            [&expected.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        ).optional()?.ok_or_else(|| Error::NotFound("local capture not found".into()))?;
+        if stored != before {
+            return Err(Error::Conflict(
+                "capture changed; reopen it before correcting".into(),
+            ));
+        }
+        let fields = replacement
+            .as_object()
+            .ok_or_else(|| Error::Invalid("expected correction fields".into()))?;
+        if fields
+            .keys()
+            .any(|key| !matches!(key.as_str(), "comment" | "url" | "reading_context"))
+        {
+            return Err(Error::Invalid(
+                "only text, URL and reading context can be corrected".into(),
+            ));
+        }
+        let mut updated = expected.clone();
+        for key in ["comment", "url", "reading_context"] {
+            if let Some(value) = fields.get(key) {
+                updated.metadata[key] = value.clone();
+            } else if let Some(metadata) = updated.metadata.as_object_mut() {
+                metadata.remove(key);
+            }
+        }
+        if updated.metadata == expected.metadata {
+            return Err(Error::Invalid("correction is unchanged".into()));
+        }
+        let result = if frozen {
+            updated.id = Uuid::now_v7().to_string();
+            updated.captured_at =
+                tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |row| {
+                    row.get(0)
+                })?;
+            updated.assets.clear();
+            updated.metadata = replacement.clone();
+            updated.metadata["derived_from"] = serde_json::json!(expected.id);
+            insert_capture(&tx, &updated, &updated.digest()?, "save_capture")?;
+            tx.execute(
+                "INSERT INTO outbox(capture_id, state, frozen) VALUES (?1, 'pending', 0)",
+                [&updated.id],
+            )?;
+            SaveResult {
+                id: updated.id,
+                version: 1,
+            }
+        } else {
+            let id = &expected.id;
+            let after = updated.digest()?;
+            let next = version
+                .checked_add(1)
+                .ok_or_else(|| Error::Corrupt("capture version exhausted".into()))?;
+            let seq = next_sequence(&tx)?;
+            let revision = Uuid::now_v7().to_string();
+            tx.execute(
+                "INSERT INTO revisions(id, object_id, version, seq, author, format, metadata)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'capture', ?6)",
+                params![
+                    revision,
+                    id,
+                    next,
+                    seq,
+                    client,
+                    serde_json::json!({"v":1,"previous_capture":expected.metadata}).to_string()
+                ],
+            )?;
+            tx.execute(
+                "UPDATE objects SET current_revision=?2, version=?3 WHERE id=?1",
+                params![id, revision, next],
+            )?;
+            tx.execute(
+                "UPDATE captures SET metadata=?2, manifest_digest=?3 WHERE id=?1",
+                params![id, updated.metadata.to_string(), after],
+            )?;
+            tx.execute("DELETE FROM search_fts WHERE object_id=?1", [id])?;
+            index_search(&tx, Some(id))?;
+            change(
+                &tx,
+                seq,
+                &client,
+                "correct_capture",
+                id,
+                Some(version),
+                next,
+            )?;
+            tx.execute(
+                "INSERT INTO change_items(seq, object_id, old_version, new_version) VALUES (?1, ?2, ?3, ?4)",
+                params![seq, id, version, next],
+            )?;
+            SaveResult {
+                id: id.clone(),
+                version: next,
+            }
         };
         save_request(&tx, &client, request_id, &digest, &result)?;
         tx.commit()?;
@@ -102,7 +223,7 @@ impl Library {
             return Err(Error::Invalid("invalid library ID".into()));
         }
         Ok(self.conn.execute(
-            "UPDATE outbox SET destination_library=?2, attempts=attempts+1,
+            "UPDATE outbox SET frozen=1, destination_library=?2, attempts=attempts+1,
              next_attempt=datetime('now','+15 minutes'), error_code='sending'
              WHERE state='pending' AND capture_id=?1 AND (destination_library IS NULL OR destination_library=?2)
              AND (?3 OR error_code IS NULL OR (error_code='sending' AND next_attempt<=datetime('now')))",

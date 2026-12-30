@@ -105,3 +105,5 @@ Expect no Homebrew `libssl` or `libcrypto` path and `minos 14.0`. This does not 
 **A certificate identifies a phone, not a grant lifetime.** A fresh pairing can reuse the origin and certificate. Bind the Devices selection to this run’s pairing ID and test same-certificate replacement as well as revocation. A read denial must not destroy a previously downloaded snapshot. See the [receiver checks](../crates/receiver/tests/mirror.rs).
 
 **Test QR capture on the actual screen and phone.** The scanner’s default activity forced landscape. Inherit the host orientation, disable the scanner’s rotation lock and render the Mac code at whole-module scale with a white margin. A successful decode must still require confirmation before sending captures.
+
+**Pending does not mean never offered.** Restore and destination changes reset attempt counts. A missing acknowledgement can hide a successful import. Freeze the payload at claim time, independently of retry bookkeeping, and [race corrections against claims](../crates/kernel/tests/correction.rs).

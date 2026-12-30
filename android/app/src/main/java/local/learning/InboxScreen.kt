@@ -108,8 +108,9 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
         else listOfNotNull(vm.items.firstOrNull { it.id == captureId })
     }
     val review = vm.review
-    val canRecognize = !vm.busy && review == null && vm.recognizing == null
-    if (review == null) vm.notice?.let { message ->
+    val correction = vm.correction
+    val canRecognize = !vm.busy && review == null && correction == null && vm.recognizing == null
+    if (review == null && correction == null) vm.notice?.let { message ->
         TextButton(onClick = vm::clearNotice) { Text(message) }
     }
     LazyColumn(
@@ -141,6 +142,9 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                item.sourceCreated?.let { created ->
+                    Text("Follow-up to ${inboxDate(created)}", style = MaterialTheme.typography.labelMedium)
+                }
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (item.comment.isNotBlank()) Text(item.comment, style = MaterialTheme.typography.bodyLarge)
@@ -177,7 +181,12 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                         }
                     }
                 }
-                if (item.derivedFrom != null) {
+                TextButton(
+                    onClick = { playback.stop(); vm.beginCorrection(item) },
+                    enabled = canRecognize,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Correct capture") }
+                if (item.hasComparison) {
                     TextButton(
                         onClick = { playback.stop(); vm.compare(item) },
                         enabled = canRecognize,
@@ -188,6 +197,8 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
             }
         }
     }
+
+    if (correction != null) CorrectionDialog(vm, correction)
 
     if (review != null) {
         AlertDialog(
@@ -232,6 +243,78 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
             },
         )
     }
+}
+
+@Composable
+private fun CorrectionDialog(vm: CaptureViewModel, draft: Draft) {
+    val enabled = !vm.busy
+    AlertDialog(
+        onDismissRequest = { if (enabled) vm.cancelCorrection() },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text("Correct capture") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "If delivery has started or its history is uncertain, add a comment. " +
+                            "Sira saves a linked follow-up instead of changing the original.",
+                    )
+                    CorrectionField("Comment", draft.comment, enabled, singleLine = false) {
+                        vm.editCorrection(draft.copy(comment = it))
+                    }
+                    CorrectionField("URL", draft.url, enabled) {
+                        vm.editCorrection(draft.copy(url = it))
+                    }
+                    CorrectionField("Title (optional)", draft.reading.title, enabled) {
+                        vm.editCorrection(draft.copy(reading = draft.reading.copy(title = it)))
+                    }
+                    CorrectionField("Chapter (optional)", draft.reading.chapter, enabled) {
+                        vm.editCorrection(draft.copy(reading = draft.reading.copy(chapter = it)))
+                    }
+                    CorrectionField("Location (optional)", draft.reading.location, enabled) {
+                        vm.editCorrection(draft.copy(reading = draft.reading.copy(location = it)))
+                    }
+                }
+                vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = vm::saveCorrection,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Save correction") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = vm::cancelCorrection,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun CorrectionField(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    singleLine: Boolean = true,
+    onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        enabled = enabled,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else 5,
+    )
 }
 
 internal data class InboxTransferSnapshot(

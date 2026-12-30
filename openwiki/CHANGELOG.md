@@ -234,3 +234,7 @@ Capture now journals each selected image before reading the next so an inaccessi
 ## 2026-12-30 — Manual photo review on Android
 
 Recognition now targets the chosen photo, not always the first. Each saved review keeps a phone-only comparison with the original and machine text. The linked capture still carries the correction as its comment, not a machine quote that could override the correction in Mac review. Offline API 37 instrumentation exercised recognition, editing, activity recreation and reopening. Kernel Inbox tests checked the desktop projection separately, not a live transfer. A process kill between writing the private comparison and saving the addition can leave an unreferenced comparison file.
+
+## 2026-12-30 — Correct saved phone captures without breaking delivery replay
+
+Inbox can revise text, URL and reading details before the first delivery claim. Schema 5 freezes claimed, upgraded and restored payloads because a pending item may already have reached a Mac. Corrections to these items become linked follow-ups. Rust checks covered the claim race, interrupted writes, stale edits, lost acknowledgements, migration and recovery. Fourteen offline API 37 checks passed, including reopening a correction with a separate draft intact. Regenerated Kotlin and Swift bindings built and the Swift Inbox smoke test passed. No physical-device transfer was run.
