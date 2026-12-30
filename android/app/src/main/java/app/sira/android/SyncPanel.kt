@@ -38,12 +38,55 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.CaptureActivity
+import com.journeyapps.barcodescanner.DecoratedBarcodeView
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+class PairingScannerActivity : CaptureActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val scanner = findViewById<DecoratedBarcodeView>(com.google.zxing.client.android.R.id.zxing_barcode_scanner)
+        scanner.barcodeView.marginFraction = 0.08
+        scanner.cameraSettings.isContinuousFocusEnabled = true
+        scanner.viewFinder.setLaserVisibility(false)
+        val stroke = (3 * resources.displayMetrics.density).toInt()
+        val outline = object : android.graphics.drawable.GradientDrawable() {
+            override fun draw(canvas: android.graphics.Canvas) {
+                val frame = scanner.barcodeView.framingRect ?: return
+                if (bounds != frame) bounds = frame
+                super.draw(canvas)
+            }
+        }
+        outline.setStroke(stroke, android.graphics.Color.WHITE)
+        scanner.viewFinder.foreground = outline
+        val status = findViewById<android.widget.TextView>(com.google.zxing.client.android.R.id.zxing_status_view)
+        status.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+        status.setBackgroundColor(0xDD101412.toInt())
+        status.setTextColor(android.graphics.Color.WHITE)
+        status.gravity = android.view.Gravity.CENTER
+        status.setPadding(stroke * 4, stroke * 3, stroke * 4, stroke * 6)
+        val frames = PairingFrames()
+        scanner.decodeContinuous { result ->
+            val previous = frames.received
+            val code = frames.accept(result.text)
+            if (code == null) {
+                if (frames.received == previous) return@decodeContinuous
+                outline.setStroke(stroke, 0xFF94E4B7.toInt())
+                scanner.setStatusText("Hold still · ${frames.received} of ${frames.total} codes scanned")
+            } else {
+                scanner.barcodeView.stopDecoding()
+                setResult(RESULT_OK, android.content.Intent().putExtra(Intents.Scan.RESULT, code))
+                finish()
+            }
+        }
+    }
+}
 
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 private const val OFFLINE = "Could not sync. Your captures stay on this phone. Check that your Mac is online and try again."
@@ -198,8 +241,10 @@ internal fun SyncPanel(onDismiss: () -> Unit) {
                     Button(enabled = !working, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = {
                         enrollment.clearText()
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setCaptureActivity(PairingScannerActivity::class.java)
+                            .addExtra("TRY_HARDER", true)
                             .setOrientationLocked(false)
-                            .setPrompt("Fit the entire Mac QR code inside the frame")
+                            .setPrompt("Fill the frame with the code, keeping the white border visible")
                             .setBeepEnabled(false).setBarcodeImageEnabled(false))
                     }) { Text("Scan pairing code") }
                     OutlinedSecureTextField(
