@@ -13,15 +13,13 @@ import java.net.Socket
 import java.net.URL
 import java.security.GeneralSecurityException
 import java.security.KeyStore
-import java.security.MessageDigest
 import java.security.Principal
-import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
+import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedKeyManager
-import javax.net.ssl.X509TrustManager
 
 class TransferRejected(message: String, val identity: Boolean = false) : IOException(message)
 internal class InventoryRequired : IOException("Mirror checkpoint expired")
@@ -88,27 +86,22 @@ object TransferClient {
 
     private class Client(private val peer: Peer) {
         private val endpoint = receiverEndpoint(peer.endpoint)
-        private val pin = peer.pin.also { require(transferDigest.matches(it)) }
-            .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        private val receiver = receiverCertificate(
+            peer.certificate ?: throw TransferRejected("Scan the Mac code in Devices to resume sync", identity = true),
+            peer.pin,
+        )
         private val factory = SSLContext.getInstance("TLS").apply {
             val entry = transferKeyStore().getEntry(peer.alias, null) as? KeyStore.PrivateKeyEntry
                 ?: throw TransferRejected("Pair again: the phone TLS identity is missing", identity = true)
-            init(arrayOf(Identity(peer.alias, entry)), arrayOf(object : X509TrustManager {
-                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-
-                override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-                    throw CertificateException("Not a TLS server")
-                }
-
-                override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                    if (!matchesPin(chain.firstOrNull())) throw CertificateException("Receiver TLS pin mismatch")
-                }
-            }), null)
+            val anchors = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null, null)
+                setCertificateEntry("receiver", receiver)
+            }
+            receiver.checkValidity()
+            val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            trust.init(anchors)
+            init(arrayOf(Identity(peer.alias, entry)), trust.trustManagers, null)
         }.socketFactory
-
-        private fun matchesPin(leaf: X509Certificate?): Boolean = leaf != null && MessageDigest.isEqual(
-            pin, MessageDigest.getInstance("SHA-256").digest(leaf.encoded),
-        )
 
         fun json(method: String, path: String, body: String): JSONObject {
             val bytes = body.toByteArray(Charsets.UTF_8)
@@ -143,10 +136,8 @@ object TransferClient {
                 // The pinned leaf, not its DNS name, identifies the Mac after its address changes.
                 connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, session ->
                     try {
-                        matchesPin(session.peerCertificates.firstOrNull() as? X509Certificate)
+                        receiver == session.peerCertificates.firstOrNull()
                     } catch (_: IOException) {
-                        false
-                    } catch (_: GeneralSecurityException) {
                         false
                     }
                 }

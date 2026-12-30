@@ -8,6 +8,7 @@ import android.os.Process
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -152,7 +153,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         enqueue("Couldn't add this share. If it includes a file, share it again to renew access.") {
             val part = if (stream != null && role != null) readAttachment(stream, role) else null
             val current = checkNotNull(draft)
-            val link = Uri.parse(text)
+            val link = text.toUri()
             val isLink = (link.scheme.equals("http", true) || link.scheme.equals("https", true)) &&
                 !link.host.isNullOrBlank() && text.none(Char::isWhitespace)
             val fillsUrl = isLink && current.url.isBlank()
@@ -429,6 +430,5 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 writes.cancel()
             }
         }
-        super.onCleared()
     }
 }

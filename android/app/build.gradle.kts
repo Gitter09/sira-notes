@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "local.learning"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -29,6 +29,10 @@ android {
     }
     testBuildType = "deviceTest"
 
+    lint {
+        warningsAsErrors = true
+    }
+
     buildFeatures {
         compose = true
     }
@@ -41,11 +45,11 @@ android {
     sourceSets {
         named("main") {
             val generated = layout.buildDirectory.get().dir("generated")
-            kotlin.srcDir(generated.dir("uniffi").asFile)
-            jniLibs.srcDir(generated.dir("jniLibs").asFile)
+            kotlin.directories.add(generated.dir("uniffi").asFile.absolutePath)
+            jniLibs.directories.add(generated.dir("jniLibs").asFile.absolutePath)
         }
         named("androidTest") {
-            assets.srcDir(rootProject.file("../fixtures"))
+            assets.directories.add(rootProject.file("../fixtures").absolutePath)
         }
     }
 }
@@ -61,15 +65,16 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.activity.ktx)
     implementation(libs.activity.compose)
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation(libs.zxing.android.embedded)
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.exifinterface)
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.mlkit.text.recognition)
-    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    implementation(variantOf(libs.jna) { artifactType("aar") })
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     // Earlier Espresso versions reflect on InputManager.getInstance(), removed in Android 17.
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.test.core.ktx)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.junit)

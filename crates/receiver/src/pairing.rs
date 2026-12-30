@@ -106,6 +106,9 @@ impl Identity {
             grants: vec![],
         })
     }
+    pub fn certificate(&self) -> String {
+        openssl::base64::encode_block(&self.cert)
+    }
     pub fn pin(&self) -> String {
         hex::encode(openssl::sha::sha256(&self.cert))
     }

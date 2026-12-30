@@ -1,2 +1,4 @@
 [bindings.kotlin]
 android = true
+# API 26–27 lack Reference.reachabilityFence; use UniFFI's volatile fence and JNA cleaner.
+java_8_compatible = true

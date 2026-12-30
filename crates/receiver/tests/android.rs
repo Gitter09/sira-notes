@@ -14,20 +14,34 @@ fn android_delivery() -> anyhow::Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("mac");
     let mut library = Library::init(&path)?;
-    library.operate(
+    let note = library.operate(
         "create",
         serde_json::json!({
             "client_id": "android-test", "request_id": "dns-note", "kind": "note",
             "title": "DNS cache lifetime", "text": "The old address remains cached until the TTL expires."
         }),
     )?;
+    for position in 1..=14 {
+        library.operate("create", serde_json::json!({
+            "client_id":"android-test","request_id":format!("block-{position}"),
+            "kind":"block","parent_id":note["id"],"expected_version":position,
+            "position":position,"style":"paragraph",
+            "text":format!("Resolver step {position}: compare the expiry time with the response.")
+        }))?;
+    }
     let mut server = Receiver::new(&path, Identity::generate()?, None, true)?;
     let ip = std::env::var("TEST_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
     let port = 42978;
     let socket = TcpListener::bind((ip.as_str(), port))?;
     socket.set_nonblocking(true)?;
     let start = Instant::now();
-    let enrollment = server.enrollment(&format!("https://{ip}:{port}")).unwrap();
+    let endpoint = format!("https://{ip}:{port}");
+    let enrollment = server.enrollment(&endpoint).unwrap();
+    // A valid but unrelated trust anchor must fail the handshake before sending the real token.
+    let other = Identity::generate()?;
+    let mut wrong: serde_json::Value = serde_json::from_str(&enrollment)?;
+    wrong["pin"] = other.pin().into();
+    wrong["certificate"] = other.certificate().into();
     let mut pipe = Command::new("adb")
         .args([
             "shell",
@@ -43,7 +57,7 @@ fn android_delivery() -> anyhow::Result<()> {
     pipe.stdin
         .take()
         .unwrap()
-        .write_all(enrollment.as_bytes())?;
+        .write_all(format!("{enrollment}\n{wrong}").as_bytes())?;
     assert!(pipe.wait()?.success());
     let mut child = Command::new("adb")
         .args([
@@ -73,6 +87,7 @@ fn android_delivery() -> anyhow::Result<()> {
         .spawn()?;
     let mut requests = 0;
     let mut pending = None;
+    let mut processed = false;
     while child.try_wait()?.is_none() {
         if start.elapsed() > Duration::from_secs(120) {
             child.kill()?;
@@ -94,6 +109,16 @@ fn android_delivery() -> anyhow::Result<()> {
                             // The phone probes reads immediately after upload-only pairing.
                             // Grant only after that response has been sent.
                             server.enable_mirror(&origin)?;
+                        }
+                        if !processed && let Some(item) = library.list_inbox()?.first() {
+                            library.inbox_process(
+                                &item.id,
+                                "An offline explanation",
+                                "Reviewed on Mac",
+                                None,
+                                None,
+                            )?;
+                            processed = true;
                         }
                     }
                     Err(e) => eprintln!("test connection: {e}"),

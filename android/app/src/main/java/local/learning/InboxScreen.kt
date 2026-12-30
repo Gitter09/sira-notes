@@ -71,6 +71,22 @@ private val historyFilters = listOf(
 @Composable
 internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
     val playback = remember { InboxPlayback() }
+    var note by rememberSaveable { mutableStateOf<String?>(null) }
+    var alias by rememberSaveable { mutableStateOf<String?>(null) }
+    note?.let { id ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { note = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                PairedLibrary({ note = null }) { peer ->
+                    if (peer.alias == alias) {
+                        ReaderScreen(peer, id, null, 0) { note = null }
+                    } else LaunchedEffect(peer.alias) { note = null }
+                }
+            }
+        }
+    }
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var filter by rememberSaveable(captureId) { mutableStateOf(HistoryFilter.ALL) }
     var before by rememberSaveable(captureId) { mutableStateOf<Long?>(null) }
@@ -209,7 +225,13 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (item.processed && !item.noteAvailable) {
+                if (item.noteId != null && history?.alias != null) {
+                    TextButton(onClick = {
+                        playback.stop()
+                        alias = history.alias
+                        note = item.noteId
+                    }) { Text("Open resulting note") }
+                } else if (item.processed) {
                     Text("Resulting note unavailable on this phone.", style = MaterialTheme.typography.labelMedium)
                 }
                 item.sourceCreated?.let { created ->

@@ -39,7 +39,7 @@ data class Item(
     val delivery: TransferStatus = TransferStatus.PENDING,
     val archived: Boolean? = null,
     val processed: Boolean = false,
-    val noteAvailable: Boolean = false,
+    val noteId: String? = null,
 ) {
     fun asDraft() = Draft(id, created, comment, parts, reading, url)
 }
@@ -50,6 +50,7 @@ internal data class HistoryPage(
     val paired: Boolean,
     val refreshedAt: Long?,
     val reviewUnavailable: Boolean = false,
+    val alias: String? = null,
 )
 
 data class OcrReview(
@@ -141,7 +142,7 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
             JSONObject(row.manifestJson).item(::assetPath).copy(
                 sourceCreated = row.sourceCreated, hasComparison = row.sourcePhoto,
                 delivery = row.delivery, archived = row.archived,
-                processed = row.processed, noteAvailable = row.noteAvailable,
+                processed = row.processed, noteId = row.noteId,
             )
         }
         return HistoryPage(rows, page.next, destination != null, page.refreshedAt)

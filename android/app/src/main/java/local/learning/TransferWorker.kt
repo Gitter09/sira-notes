@@ -59,6 +59,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
         private suspend fun sync(context: Context, destination: String?) = withContext(Dispatchers.IO) {
             val peer = PairDevice.load(context) ?: return@withContext SyncOutcome(Delivery.UNPAIRED)
             if (destination != null && destination != peer.libraryId) return@withContext SyncOutcome(Delivery.CHANGED)
+            if (peer.certificate == null) return@withContext SyncOutcome(Delivery.IDENTITY)
             val root = File(context.filesDir, "library")
             val assets = File(root, "assets")
             var target = peer
@@ -81,6 +82,13 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }, retry = { schedule(context) }, delivered = { notifyDelivery(context, it) }) {
                     LibraryMirror.refresh(context, peer, target)
+                }.also { result ->
+                    if (result.refresh != Refresh.SKIPPED) synchronized(PairDevice) {
+                        if (PairDevice.load(context)?.alias == peer.alias) {
+                            ReadingHistory(context, peer).refresh = result.refresh
+                            invalidate()
+                        }
+                    }
                 }
             }
         }
