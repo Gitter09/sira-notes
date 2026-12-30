@@ -29,6 +29,13 @@ fn android_delivery() -> anyhow::Result<()> {
             "text":format!("Resolver step {position}: compare the expiry time with the response.")
         }))?;
     }
+    let collection = library.operate("create", serde_json::json!({
+        "client_id":"android-test","request_id":"networking","kind":"collection","title":"Networking"
+    }))?;
+    library.operate("update", serde_json::json!({
+        "client_id":"android-test","request_id":"networking-member","action":"collection",
+        "id":collection["id"],"expected_version":1,"op":"membership","object_id":note["id"],"enabled":true
+    }))?;
     let mut server = Receiver::new(&path, Identity::generate()?, None, true)?;
     let ip = std::env::var("TEST_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
     let port = 42978;
@@ -47,7 +54,7 @@ fn android_delivery() -> anyhow::Result<()> {
             "shell",
             "-T",
             "run-as",
-            "local.learning.verification",
+            "app.sira.android.verification",
             "sh",
             "-c",
             "'cat > enrollment'",
@@ -67,7 +74,7 @@ fn android_delivery() -> anyhow::Result<()> {
             "-w",
             "-e",
             "class",
-            "local.learning.TransferTest#pairedTransfer",
+            "app.sira.android.TransferTest#pairedTransfer",
             "-e",
             "hardware",
             "true",
@@ -81,7 +88,7 @@ fn android_delivery() -> anyhow::Result<()> {
             "-e",
             "offlineCheck",
             "true",
-            "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
+            "app.sira.android.verification.test/androidx.test.runner.AndroidJUnitRunner",
         ])
         .stdout(Stdio::piped())
         .spawn()?;
@@ -143,11 +150,11 @@ fn android_delivery() -> anyhow::Result<()> {
             "-w",
             "-e",
             "class",
-            "local.learning.NavigationTest#offlineLibraryAfterTransfer",
+            "app.sira.android.NavigationTest#offlineLibraryAfterTransfer",
             "-e",
             "offlineCheck",
             "true",
-            "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
+            "app.sira.android.verification.test/androidx.test.runner.AndroidJUnitRunner",
         ])
         .output()?;
     let output = String::from_utf8(offline.stdout)?;

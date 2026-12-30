@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Sira" parent="android:style/Theme.Material.Light.NoActionBar">
+    <color name="sira_splash_background">#FAF7EF</color>
+    <style name="Theme.Sira.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FAF7EF</item>
     </style>
+    <style name="Theme.Sira" parent="Theme.Sira.Base" />
 </resources>

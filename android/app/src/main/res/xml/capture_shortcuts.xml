@@ -4,16 +4,16 @@
         android:shortcutId="capture_text"
         android:shortcutShortLabel="@string/capture_text_note">
         <intent
-            android:action="local.learning.action.TEXT"
-            android:targetPackage="local.learning"
-            android:targetClass="local.learning.CaptureShortcutActivity" />
+            android:action="app.sira.android.action.TEXT"
+            android:targetPackage="app.sira.android"
+            android:targetClass="app.sira.android.CaptureShortcutActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="capture_voice"
         android:shortcutShortLabel="@string/capture_voice_note">
         <intent
-            android:action="local.learning.action.VOICE"
-            android:targetPackage="local.learning"
-            android:targetClass="local.learning.CaptureShortcutActivity" />
+            android:action="app.sira.android.action.VOICE"
+            android:targetPackage="app.sira.android"
+            android:targetClass="app.sira.android.CaptureShortcutActivity" />
     </shortcut>
 </shortcuts>

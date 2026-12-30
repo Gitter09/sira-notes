@@ -1,0 +1,241 @@
+package app.sira.android
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: String?) {
+    var handled by rememberSaveable { mutableStateOf<Int?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::importPhotos)
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.startRecording() else vm.error("Microphone permission denied. Your draft is unchanged.")
+    }
+    val notice = vm.notice
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            snackbar.showSnackbar(notice, withDismissAction = true)
+            if (vm.notice == notice) vm.clearNotice()
+        }
+    }
+
+    val draft = vm.draft
+    val ready = draft != null && !vm.busy && !vm.recording
+    val canSave = draft != null &&
+        (draft.comment.isNotBlank() || draft.url.isNotBlank() || draft.parts.isNotEmpty())
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            Column(Modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Saves on this phone, even offline.", Modifier.padding(start = 16.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = { focus.clearFocus(); vm.save() },
+                    enabled = ready && canSave,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        .fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Save to Inbox") }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if (draft == null) {
+                Text(
+                    if (vm.busy) "Opening draft…" else notice ?: "Draft unavailable. Reopen the app to try again.",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                key(draft.id) {
+                    val list = rememberLazyListState()
+                    val noteFocus = remember { FocusRequester() }
+                    LaunchedEffect(entryVersion) {
+                        if (handled == entryVersion) return@LaunchedEffect
+                        when (shortcut) {
+                            ACTION_TEXT -> list.scrollToItem(0)
+                            ACTION_VOICE -> {
+                                focus.clearFocus()
+                                list.scrollToItem(2)
+                                handled = entryVersion
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            OutlinedTextField(
+                                value = draft.comment,
+                                onValueChange = vm::edit,
+                                modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
+                                label = { Text("What do you want to keep?") },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                                placeholder = { Text("Write or paste a link…") },
+                                minLines = 4,
+                                maxLines = 8,
+                                readOnly = vm.busy,
+                            )
+                            LaunchedEffect(entryVersion, vm.busy) {
+                                if (shortcut == ACTION_TEXT && handled != entryVersion && !vm.busy) {
+                                    noteFocus.requestFocus()
+                                    handled = entryVersion
+                                }
+                            }
+                        }
+                        item {
+                            OutlinedTextField(
+                                value = draft.url,
+                                onValueChange = vm::setUrl,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("URL") },
+                                singleLine = true,
+                                readOnly = vm.busy,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            )
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(
+                                    onClick = { pickPhotos.launch(arrayOf("image/*")) },
+                                    enabled = ready,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                ) { Text("Import photos", textAlign = TextAlign.Center) }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (vm.recording) vm.stopRecording()
+                                        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                            PackageManager.PERMISSION_GRANTED
+                                        ) vm.startRecording()
+                                        else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                                    },
+                                    enabled = !vm.busy,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Text(if (vm.recording) "Stop recording" else "Record audio", textAlign = TextAlign.Center)
+                                }
+                            }
+                            if (vm.recording) {
+                                Text(
+                                    "Recording…",
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        itemsIndexed(draft.parts, key = { _, part -> part.path }) { index, part ->
+                            val photo = part.role == "photo"
+                            val label = "${if (photo) "Photo" else "Recording"} ${index + 1}"
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(
+                                    onClick = { vm.remove(part) },
+                                    enabled = ready,
+                                    modifier = Modifier.semantics { contentDescription = "Remove $label" },
+                                ) { Text("Remove") }
+                            }
+                            if (photo) PhotoPreview(part.path, label)
+                        }
+                        item {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ReadingContext(draft.reading, vm.recent, vm::setReading, enabled = !vm.busy)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoPreview(path: String, label: String) {
+    val preview by produceState<ImageBitmap?>(null, path) {
+        value = withContext(Dispatchers.IO) {
+            decodeSampledBitmap(path, 512)?.asImageBitmap()
+        }
+    }
+    preview?.let {
+        Image(
+            bitmap = it,
+            contentDescription = "$label preview",
+            modifier = Modifier.fillMaxWidth().heightIn(max = 192.dp),
+            alignment = Alignment.CenterStart,
+        )
+    }
+}
