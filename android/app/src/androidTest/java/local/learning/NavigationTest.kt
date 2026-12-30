@@ -1,13 +1,21 @@
 package local.learning
 
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +52,52 @@ class NavigationTest {
             compose.onNodeWithText("Settings").assertIsDisplayed()
             compose.onNodeWithText("Back").assertIsDisplayed().performClick()
             compose.onNodeWithText("Library").assertIsDisplayed()
+        }
+    }
+
+    @Test fun coldTextShortcutFocusesNote() = withFreshLibrary {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, MainActivity::class.java).setAction(ACTION_TEXT)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            val focusedNote = hasText("Note") and hasSetTextAction() and isFocused()
+            compose.waitUntil(10_000L) { compose.onNode(focusedNote).isDisplayed() }
+            compose.onNodeWithText("Capture").assertIsDisplayed()
+        }
+    }
+
+    @Test fun warmVoiceShortcutKeepsDraftAndReturnsToInboxWithoutRecording() = withFreshLibrary {
+        val text = "Keep this draft when opening voice capture"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Capture").performClick()
+            val note = compose.onNode(hasText("Note") and hasSetTextAction())
+            compose.waitUntil(10_000L) { note.isDisplayed() }
+            note.performClick().performTextInput(text)
+            compose.onNodeWithText("Back").performClick()
+            compose.onNodeWithText("Inbox").performClick()
+            compose.onNodeWithText("Back").assertIsDisplayed()
+
+            scenario.onActivity { activity ->
+                val shortcuts = activity.getSystemService(ShortcutManager::class.java)!!.manifestShortcuts
+                val voice = shortcuts.single { it.intent?.action == ACTION_VOICE }
+                activity.startActivity(requireNotNull(voice.intent))
+            }
+
+            val recordAudio = compose.onNodeWithText("Record audio")
+            compose.waitUntil(10_000L) { recordAudio.isDisplayed() }
+            recordAudio.assertIsEnabled()
+            scenario.onActivity { activity ->
+                assertTrue("Voice entry should not open a microphone permission dialog", activity.hasWindowFocus())
+            }
+            compose.onNodeWithText("Stop recording").assertDoesNotExist()
+            compose.onNodeWithText("Recording 1").assertDoesNotExist()
+            compose.onNodeWithText(text).assertIsDisplayed()
+
+            scenario.recreate()
+            compose.onNodeWithText("Capture").assertIsDisplayed()
+            compose.onNodeWithText(text).assertIsDisplayed()
+            compose.onNodeWithText("Back").performClick()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Save").assertDoesNotExist()
         }
     }
 

@@ -20,23 +20,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
+internal const val ACTION_TEXT = "local.learning.action.TEXT"
+internal const val ACTION_VOICE = "local.learning.action.VOICE"
+
 class MainActivity : ComponentActivity() {
     private val vm: CaptureViewModel by viewModels()
-    private var shareVersion by mutableIntStateOf(0)
+    private var entryVersion by mutableIntStateOf(0)
+    private var shortcut: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
-            acceptShare(intent)
+            acceptEntry(intent)
         } else {
-            shareVersion = savedInstanceState.getInt(SHARE_VERSION)
+            entryVersion = savedInstanceState.getInt(ENTRY_VERSION)
         }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkPaper else LightPaper) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        SiraApp(vm, shareVersion)
+                        SiraApp(vm, entryVersion, shortcut)
                     }
                 }
             }
@@ -46,12 +50,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Consume the event without replacing the task's original launch intent.
-        acceptShare(intent)
+        acceptEntry(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(SHARE_VERSION, shareVersion)
+        outState.putInt(ENTRY_VERSION, entryVersion)
     }
 
     override fun onStop() {
@@ -59,14 +63,17 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun acceptShare(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND) return
-        vm.share(intent)
-        shareVersion++
+    private fun acceptEntry(intent: Intent) {
+        shortcut = when (intent.action) {
+            Intent.ACTION_SEND -> { vm.share(intent); null }
+            ACTION_TEXT, ACTION_VOICE -> intent.action
+            else -> return
+        }
+        entryVersion++
     }
 }
 
-private const val SHARE_VERSION = "shareVersion"
+private const val ENTRY_VERSION = "entryVersion"
 
 private val LightPaper = lightColorScheme(
     primary = Color(0xFF315B43),

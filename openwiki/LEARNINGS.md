@@ -59,6 +59,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 **A warm share is an event, not a new launch identity.** Replacing the launch intent with `ACTION_SEND` left `ActivityScenario` tracking a paused activity when recreating a launcher-started task. Consume the share in `onNewIntent` without replacing the launch intent. Exercise Inbox → share → recreate → Back in `NavigationTest` and check process death separately.
 
+**Test the shortcut Android publishes.** A direct activity intent misses both the literal resource ID Android can put into `targetPackage` and the platform's `CLEAR_TASK` flag on static shortcuts. Use literal variant-specific package names, isolate the shortcut launch from the reader task and exercise the `ShortcutManager` intent from Inbox.
+
 **Measure the request as well as the response.** Returning one edited row still wastes bandwidth if the client uploads the whole inventory each time. Exercise bootstrap, a one-edit delta, receiver restart, lost response and fallback. Interrupt a refresh or simulate full storage: the previous snapshot must remain readable. A descriptor is not a downloaded asset. [Verification cases](operations/verification.md#choose-the-boundary)
 
 ## Native Mac workspace

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="capture_text"
+        android:shortcutShortLabel="@string/capture_text_note">
+        <intent
+            android:action="local.learning.action.TEXT"
+            android:targetPackage="local.learning.verification"
+            android:targetClass="local.learning.CaptureShortcutActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="capture_voice"
+        android:shortcutShortLabel="@string/capture_voice_note">
+        <intent
+            android:action="local.learning.action.VOICE"
+            android:targetPackage="local.learning.verification"
+            android:targetClass="local.learning.CaptureShortcutActivity" />
+    </shortcut>
+</shortcuts>

@@ -206,3 +206,9 @@ GitHub blocked the `pull_request_target` cleanup trigger under its public-reposi
 Library now opens before Capture so readers can search the local mirror and preview a result without contacting the Mac. Settings owns Devices and available storage. Navigation and share tests cover returning to Inbox and recreating the activity without replaying a share. Activity recreation alone does not prove process recovery, TalkBack usability or physical-device layout.
 
 On an isolated Android 17 emulator, all six NavigationTest and ShareTest cases passed. Separately, killing the background process and reopening from the launcher restored Capture with one copy of the shared text. Checked unpaired Library at compact and expanded widths with large dark-mode text, and Save above the keyboard. A populated paired Library, TalkBack and physical layouts remain unverified.
+
+## 2026-12-30 — Android quick capture
+
+The launcher and home-screen widget open the same draft for text or voice without starting the microphone. Navigation tests cover text focus, voice entry over Inbox and draft restoration. Launcher presentation depends on the installed home app.
+
+All eight NavigationTest and ShareTest cases passed over USB on a physical Android 17 phone with the isolated verification package. The voice test launched the system-published shortcut from Inbox. This did not test placing or tapping the widget in the phone's launcher.
