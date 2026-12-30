@@ -82,6 +82,7 @@ impl CaptureManifest {
                 "comment",
                 "url",
                 "reading_context",
+                "passage",
                 "selector",
                 "derived_from",
             ],
@@ -110,6 +111,33 @@ impl CaptureManifest {
                 return Err(invalid(
                     "capture URL must not include controls or credentials",
                 ));
+            }
+        }
+        if let Some(passage) = metadata.get("passage") {
+            let fields = object(
+                passage,
+                &[
+                    "library_id",
+                    "object_id",
+                    "revision_id",
+                    "anchor",
+                    "locator",
+                    "quote",
+                ],
+            )?;
+            for key in ["library_id", "object_id", "revision_id"] {
+                if !optional_text(fields, key)?.is_some_and(is_uuid_v7) {
+                    return Err(invalid("invalid passage identity"));
+                }
+            }
+            for key in ["anchor", "quote"] {
+                if optional_text(fields, key)?.is_none_or(|s| s.trim().is_empty()) {
+                    return Err(invalid("missing passage anchor or quotation"));
+                }
+            }
+            optional_text(fields, "locator")?;
+            if !has_comment {
+                return Err(invalid("a thought requires an observation"));
             }
         }
         if let Some(context) = metadata.get("reading_context") {

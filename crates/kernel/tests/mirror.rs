@@ -15,6 +15,72 @@ fn search(phone: &Mirror, text: &str) -> Value {
         .result
 }
 #[test]
+fn collection_scope_survives_refresh_and_pins_thoughts() -> kernel::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut mac = Library::init(dir.path().join("mac"))?;
+    let mut phone = Mirror::open(&dir.path().join("mirror"), &mac.id()?)?;
+    let mut queue = Library::init(dir.path().join("queue"))?;
+    let note = mac.operate(
+        "create",
+        json!({"client_id":"m","request_id":"a","kind":"note","title":"DNS","text":"old address"}),
+    )?;
+    mac.operate("create",json!({"client_id":"m","request_id":"b","kind":"note","title":"Outside","text":"old address"}))?;
+    let collection = mac.operate(
+        "create",
+        json!({"client_id":"m","request_id":"c","kind":"collection","title":"Networking"}),
+    )?;
+    let scope = collection["id"].as_str();
+    mac.operate("update",json!({"client_id":"m","request_id":"d","action":"collection","id":scope,"expected_version":1,"op":"membership","object_id":note["id"],"enabled":true}))?;
+    sync(&mac, &mut phone);
+    let rows = phone
+        .collection_shelf("old address", None, None, scope)?
+        .rows;
+    assert_eq!(rows.len(), 1);
+    let page = phone.read_page(&rows[0].id, Some(&rows[0].revision), 0)?;
+    let capture = kernel::CaptureManifest::parse(&json!({"payload_version":1,"id":"01950000-0000-7000-8000-000000000011","origin_device":queue.id()?,"captured_at":"2026-12-30T00:00:00Z","assets":[],"metadata":{"comment":"Check TTL","passage":{"library_id":mac.id()?,"object_id":rows[0].id,"revision_id":page.revision,"anchor":page.passages[0].anchor,"quote":"old address","locator":"Paragraph 1"}}}).to_string())?;
+    queue.save_capture(&capture, &[], "thought")?;
+    let other = "01950000-0000-7000-8000-000000000012";
+    assert!(!queue.claim_transfer(&capture.id, other, true)?);
+    assert!(queue.assign_destination(&capture.id, other).is_err());
+    let mut foreign = Library::init(dir.path().join("foreign"))?;
+    assert!(foreign.import_capture(&capture, &[]).is_err());
+    assert!(foreign.inbox_page(false, 0)?.is_empty());
+    mac.operate("update",json!({"client_id":"m","request_id":"e","action":"edit","id":note["id"],"expected_version":1,"title":"Changed"}))?;
+    mac.operate(
+        "update",
+        json!({"client_id":"m","request_id":"f","action":"trash","id":scope,"expected_version":2}),
+    )?;
+    sync(&mac, &mut phone);
+    assert!(
+        phone
+            .collection_shelf("", None, None, scope)?
+            .rows
+            .is_empty()
+    );
+    assert_eq!(phone.shelf("old address", None, None)?.rows.len(), 2);
+    mac.import_capture(&capture, &[])?;
+    mac.import_capture(&capture, &[])?;
+    let items = mac.inbox_page(false, 0)?;
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].passage.as_deref(),
+        Some("old address\nDNS · Revision 1 · Paragraph 1")
+    );
+    let mut mismatch = capture.clone();
+    mismatch.id = "01950000-0000-7000-8000-000000000013".into();
+    mismatch.metadata["passage"]["quote"] = json!("not in the original");
+    mac.import_capture(&mismatch, &[])?;
+    assert!(
+        mac.inbox_page(false, 0)?[0]
+            .passage
+            .as_deref()
+            .unwrap()
+            .contains("Original unavailable")
+    );
+    Ok(())
+}
+
+#[test]
 fn typed_shelf_pins_the_matching_passage_and_restarts_after_refresh() -> kernel::Result<()> {
     let dir = tempfile::tempdir()?;
     let mut mac = Library::init(dir.path().join("mac"))?;

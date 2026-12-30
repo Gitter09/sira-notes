@@ -8,6 +8,7 @@ pub struct InboxItem {
     pub title: String,
     pub text: String,
     pub extracted: String,
+    pub passage: Option<String>,
     pub kind: String,
     pub created: String,
 }
@@ -37,6 +38,7 @@ pub fn inbox_page(root: String, archived: bool, offset: u32) -> Result<Vec<Inbox
             title: item.title,
             text: item.text,
             extracted: item.extracted,
+            passage: item.passage,
             kind: item.kind,
             created: item.created,
         })

@@ -17,6 +17,7 @@ mod edits;
 mod history;
 pub use history::{HistoryFilter, HistoryPage, HistoryRow};
 mod reader;
+pub(crate) use reader::matches_passage;
 pub use reader::{ReadingPage, ReadingPassage, ShelfPage, ShelfRow};
 const INVENTORY_LIMIT: usize = 32 * 1024 * 1024;
 const DELTA_LIMIT: usize = 64 * 1024 * 1024;

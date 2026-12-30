@@ -1,6 +1,6 @@
 use std::{io, path::Path};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,6 +16,7 @@ pub struct InboxItem {
     pub title: String,
     pub text: String,
     pub extracted: String,
+    pub passage: Option<String>,
     pub kind: String,
     pub created: String,
 }
@@ -49,8 +50,41 @@ impl Library {
                 "text"
             };
             let metadata = &capture.metadata;
+            let passage = if let Some(source) = metadata.get("passage") {
+                let original = self.conn.query_row(
+                    "SELECT r.title,r.version,o.kind FROM revisions r JOIN objects o ON o.id=r.object_id
+                     WHERE r.object_id=?1 AND r.id=?2 AND o.trash_sequence IS NULL
+                     AND NOT EXISTS(SELECT 1 FROM hidden_objects WHERE id=o.id)",
+                    params![source["object_id"].as_str(),source["revision_id"].as_str()],
+                    |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?))
+                ).optional()?;
+                let label = match original {
+                    Some((title, version, kind))
+                        if source["library_id"] == self.id()?
+                            && crate::mirror::matches_passage(&self.conn, source, &kind)? =>
+                    {
+                        format!(
+                            "{} · Revision {version}",
+                            title.as_deref().unwrap_or("Original")
+                        )
+                    }
+                    _ => "Original unavailable".to_string(),
+                };
+                Some(format!(
+                    "{}\n{} · {}",
+                    source["quote"].as_str().unwrap_or_default(),
+                    label,
+                    source["locator"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| source["anchor"].as_str().unwrap_or_default())
+                ))
+            } else {
+                None
+            };
             items.push(InboxItem {
                 id: capture.id,
+                passage,
                 title: metadata["reading_context"]["title"]
                     .as_str()
                     .or_else(|| metadata["url"].as_str())

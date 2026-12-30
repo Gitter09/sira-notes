@@ -436,7 +436,7 @@ mod tests {
             )
             .unwrap();
         let page = phone
-            .shelf("cross platform".into(), Some("note".into()), None)
+            .shelf("cross platform".into(), Some("note".into()), None, None)
             .unwrap();
         let row = page.rows.into_iter().next().unwrap();
         let page = phone

@@ -7,6 +7,7 @@ struct Search {
     kind: Option<String>,
     inbox: Option<bool>,
     type_id: Option<String>,
+    collection_id: Option<String>,
     date_from: Option<String>,
     date_to: Option<String>,
     property: Option<Property>,
@@ -78,6 +79,7 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
     for id in [
         input.kind.as_deref(),
         input.type_id.as_deref(),
+        input.collection_id.as_deref(),
         input.property.as_ref().map(|p| p.property_id.as_str()),
     ]
     .into_iter()
@@ -134,7 +136,8 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
         property_id,
         property_value,
         text,
-        literal
+        literal,
+        input.collection_id
     ];
     const SHELF: &str = ", eligible AS (
         SELECT o.* FROM public o WHERE ?1 IS NULL OR o.kind=?1
@@ -143,6 +146,13 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
         OR (?1='source' AND o.kind='excerpt'))";
     let shelf_title = "COALESCE(r.title,json_extract(cap.metadata,'$.reading_context.title'),
         json_extract(r.metadata,'$.url'))";
+    if !shelf && input.collection_id.is_some() {
+        return Err(invalid("collection scope requires shelf"));
+    }
+    const SCOPE: &str = "AND (?12 IS NULL OR o.id IN (
+        SELECT c.live_id FROM public v JOIN revisions vr ON vr.id=v.current_revision
+        JOIN json_each(vr.metadata,'$.members') member JOIN canonical c ON c.id=member.value
+        WHERE v.kind='collection' AND v.id=?12))";
     let mut items = if shelf && text.is_some() {
         rows(
             db,
@@ -175,6 +185,7 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
                 FROM ranked k JOIN public o ON o.id=k.id JOIN revisions r ON r.id=o.current_revision
                 LEFT JOIN captures cap ON cap.id=o.id
                 WHERE k.rank=1 AND (?1 IS NULL OR o.kind=?1 OR (?1='source' AND o.kind='excerpt'))
+                {SCOPE}
                 ORDER BY k.inexact,k.score,k.hit LIMIT ?3 OFFSET ?4"),
             args,
             shelf_hit,
@@ -188,8 +199,10 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
                 FROM eligible o JOIN revisions r ON r.id=o.current_revision
                 LEFT JOIN captures cap ON cap.id=o.id
                 WHERE o.kind NOT IN ('block','message')
-                ORDER BY o.created_sequence DESC,o.id LIMIT ?3 OFFSET ?4"),
-            &args[..4],
+                {SCOPE}
+                ORDER BY CASE WHEN o.kind='collection' THEN coalesce(json_extract(r.metadata,'$.pinned'),0) ELSE 0 END DESC,
+                    o.created_sequence DESC,o.id LIMIT ?3 OFFSET ?4"),
+            args,
             shelf_hit,
         )?
     } else if text.is_some() {
@@ -200,7 +213,7 @@ fn search_impl(db: &Connection, mut input: Value, shelf: bool) -> Result<Value> 
                 x.alias_hit IS 1 OR EXISTS(SELECT 1 FROM search_fts WHERE rowid=m.rowid AND aliases MATCH ?11)
             FROM candidates k JOIN eligible o ON o.id=k.id JOIN revisions r ON r.id=o.current_revision
             LEFT JOIN matches m ON m.id=o.id LEFT JOIN exact x ON x.id=o.id
-            ORDER BY x.id IS NULL,m.score,o.id LIMIT ?3 OFFSET ?4"), args, search_hit)?
+            ORDER BY x.id IS NULL,m.score,o.id LIMIT ?3 OFFSET ?4"), &args[..11], search_hit)?
     } else {
         rows(
             db,
