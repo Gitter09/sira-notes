@@ -190,3 +190,5 @@ Migrated Gradle, AGP, Kotlin Compose and the Compose BOM together. AGP now owns 
 ## 2026-12-30 — Node declaration compatibility
 
 Dependabot proposed Node 26 declarations for a Node 22-only adapter. [Limit declaration updates](operations/verification.md#pull-request-checks-and-preview-drafts) to the supported runtime major while allowing 22.x fixes.
+
+GitHub blocked the `pull_request_target` cleanup trigger under its public-repository policy. Run cleanup daily or manually from `main` instead, without relaxing that policy. A closed branch may remain until the next run.

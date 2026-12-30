@@ -1,42 +1,43 @@
 name: Clean up closed Dependabot branches
 on:
-  pull_request_target:
-    types: [closed]
-    branches: [main]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: read
 jobs:
   cleanup:
-    if: >-
-      !github.event.pull_request.merged &&
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'dependabot/')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       # Never check out or execute PR code in this privileged workflow.
-      - name: Delete only the original, unused bot head
+      - name: Delete only unchanged, unused Dependabot heads
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-          TIP: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.number }}
         run: |
           set -euo pipefail
-          pulls="repos/$GITHUB_REPOSITORY/pulls"
-          commits=$(gh api "$pulls/$PR/commits")
-          jq -e --arg tip "$TIP" '
-            length == 1 and .[0].sha == $tip and .[0].author.login == "dependabot[bot]"
-          ' <<<"$commits" >/dev/null || exit 0
-          for filter in "head=$GITHUB_REPOSITORY_OWNER:$BRANCH" "base=$BRANCH"; do
-            count=$(gh api -X GET "$pulls" -f state=open -f "$filter" --jq length)
-            [[ $count == 0 ]] || exit 0
-          done
-          git init -q
-          gh auth setup-git
-          ref="refs/heads/$BRANCH"
+          api="repos/$GITHUB_REPOSITORY"
           remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          current=$(git ls-remote --refs "$remote" "$ref")
-          [[ $current == "$TIP"$'\t'"$ref" ]] || exit 0
-          git push --force-with-lease="$ref:$TIP" "$remote" ":$ref"
+          git init -q
+          gh api --paginate "$api/branches?per_page=100" \
+            --jq '.[] | select(.protected == false and (.name | startswith("dependabot/"))) | [.name,.commit.sha] | @tsv' |
+          while IFS=$'\t' read -r branch tip; do
+            head="$GITHUB_REPOSITORY_OWNER:$branch"
+            pulls=$(gh api -X GET "$api/pulls" -f state=all -f head="$head" -f per_page=1)
+            pr=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg tip "$tip" '
+              .[0] | select(.state == "closed" and .merged_at == null and .base.ref == "main"
+                and .user.login == "dependabot[bot]" and .head.repo.full_name == $repo
+                and .head.sha == $tip) | .number' <<<"$pulls")
+            [[ -n $pr ]] || continue
+            commits=$(gh api "$api/pulls/$pr/commits")
+            jq -e --arg tip "$tip" '
+              length == 1 and .[0].sha == $tip and .[0].author.login == "dependabot[bot]"
+            ' <<<"$commits" >/dev/null || continue
+            for filter in "head=$head" "base=$branch"; do
+              count=$(gh api -X GET "$api/pulls" -f state=open -f "$filter" --jq length)
+              [[ $count == 0 ]] || continue 2
+            done
+            ref="refs/heads/$branch"
+            git -c credential.helper='!gh auth git-credential' push --force-with-lease="$ref:$tip" "$remote" ":$ref" </dev/null
+          done

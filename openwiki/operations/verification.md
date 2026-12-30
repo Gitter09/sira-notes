@@ -107,7 +107,7 @@ The `.github/workflows/commits.yml` workflow is designed to report **Conventiona
 
 Keep `@types/node` on Node 22 so type checking catches APIs unavailable at runtime. When changing the [adapter engine](../../adapters/package.json), update the CI runtime and Dependabot ignore range together.
 
-GitHub deletes merged head branches in this repository. Close superseded updates with a link to the replacement. The [cleanup workflow](../../.github/workflows/cleanup.yml) handles unmerged Dependabot PRs targeting `main` only for same-repository `dependabot/` branches with a single bot-authored commit. It skips branches used by open PRs or pointing to another commit. It never checks out PR code. Run `git fetch --prune origin` to remove stale remote-tracking refs, not local work.
+GitHub deletes merged head branches in this repository. Close superseded updates with a link to the replacement. The [cleanup workflow](../../.github/workflows/cleanup.yml) runs daily at 04:17 UTC or manually from `main`. It removes unprotected `dependabot/` branches only when the latest PR was closed without merging into `main` and the tip still matches its single Dependabot-authored commit. It skips branches used by open PRs and never checks out PR code. Run `git fetch --prune origin` to remove stale remote-tracking refs, not local work.
 
 Only after the checks pass and a maintainer authorizes a version, tag the reviewed `main` tip as `vMAJOR.MINOR.PATCH`. Run [Draft preview](../../.github/workflows/release.yml) manually on `main` with that existing tag. A mismatch stops the build. The [packager](../../scripts/package-preview.sh) makes a source archive and a Mac CLI archive for the runner architecture. No app or verification APK is distributed.
 
