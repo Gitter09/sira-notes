@@ -16,12 +16,25 @@ const WINDOW: &str = "WITH recent AS MATERIALIZED (SELECT object_id,old_version 
 // Bind the complete transition to its verified predecessor, including order and
 // sequence. A v1 inventory still independently describes the resulting snapshot.
 fn target(d: &Delta) -> Result<String> {
-    let mut hash = Sha256::new();
+    // Stream the same JSON bytes without buffering the entire edit batch.
+    struct HashWriter(Sha256);
+    impl std::io::Write for HashWriter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.update(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut hash = HashWriter(Sha256::new());
     serde_json::to_writer(
         &mut hash,
         &(d.format, &d.library, d.sequence, &d.base, &d.remove, &d.add),
     )?;
-    Ok(hex::encode(hash.finalize()))
+    Ok(hex::encode(hash.0.finalize()))
 }
 
 pub(super) fn project(
