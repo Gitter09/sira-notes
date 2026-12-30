@@ -5,6 +5,7 @@ description: Swift and Kotlin interfaces to the shared Rust library, including b
 status: active
 tags: [swift, kotlin, uniffi, boards]
 sources:
+  - repo://crates/kernel/src/mirror/history.rs#L5-L100
   - repo://android/app/src/main/java/local/learning/SiraApp.kt#L19-L72
   - repo://crates/kernel/src/client.rs#L6-L54
   - repo://crates/android/src/lib.rs#L46-L165
@@ -36,6 +37,8 @@ Android opens Library on a fresh launch. Capture and Inbox work without pairing.
 Long-press Sira or add **Sira Capture** to the home screen. **Text note** focuses the existing draft. **Voice note** brings the recording control into view; tap **Record audio** to start. Neither shortcut saves or sends anything.
 
 **Settings → Delivery notifications** is off by default. Enable it and allow Android notifications to receive a quiet alert after the Mac acknowledges a capture. Tap to open that phone original; Back returns to the previous screen. Alerts omit capture contents. Delivery does not imply Mac review or a library refresh. Blocking alerts never blocks saving or delivery.
+
+**Inbox history.** `Store.historyPage` returns up to 50 phone originals, newest first. Pass `next` as `before` for older results or supply a capture ID for a notification. Pending includes items needing attention. Delivered can overlap Processed and Archived. A missing review is unknown, not evidence of an untouched capture. The snapshot time is the phone's last successful refresh, not the time of a Mac edit.
 
 `refresh` returns a typed result, not a Boolean. `CLEANUP_PENDING` is a committed snapshot. `PUBLICATION_UNCONFIRMED` means a replacement is visible but its directory sync failed; sync again. `DENIED` leaves an existing compatible snapshot alone, and `REBUILD_REQUIRED` means an incompatible snapshot still needs an authorized fresh copy. See [offline recovery](../architecture/sync.md#offline-recovery).
 

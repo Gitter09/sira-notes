@@ -242,3 +242,7 @@ Inbox can revise text, URL and reading details before the first delivery claim. 
 ## 2026-12-30 — Physical offline correction and delivery
 
 The receiver harness can now reuse the capture recovered after a phone force-stop instead of creating a new fixture at enrollment. Physical API 37 verified both original files, the newer draft, corrected Mac Inbox text, lost-ack replay and one restored capture over USB. The first offline preview timed out; both the unchanged rerun and standard harness passed. See [evidence and limits](project/status-and-evidence.md#offline-capture-and-correction).
+
+## 2026-12-30 — Inbox history
+
+Android now pages phone originals and separates delivery receipts from cached Mac processing and archive status. Rust tests covered identity matching, hidden notes, archive/restore and receiver withdrawal. Swift smoke and 25 API 37 emulator checks passed. No physical run for these filters. Opening notes waits for the offline reader.

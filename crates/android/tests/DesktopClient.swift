@@ -31,6 +31,9 @@ import Foundation
         let captures = try inboxPage(root: root.path, archived: false, offset: 0)
         guard let capture = captures.first else { fatalError("Missing capture") }
         precondition(capture.id == corrected && capture.text == "Reviewed on phone")
+        let history = try library.historyPage(destination: nil, mirror: nil, filter: .pending,
+                                              before: nil, captureId: corrected)
+        precondition(history.rows.count == 1 && history.rows[0].archived == nil && !history.rows[0].processed)
         let linked = try inboxProcess(root: root.path, id: capture.id, text: "Reviewed",
                                       title: "From Inbox", noteId: nil, sourceId: nil)
         let appended = try inboxProcess(root: root.path, id: capture.id, text: "More context",

@@ -29,6 +29,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 ## Capture and review
 
+SQLite's `json_set` can embed an object inside `json_array` where a mirror row requires a text column. Keep projected metadata as text (`|| ''`) or a hidden processing target can make a valid delta fail decoding. Exercise the hidden-note transition in `cargo test --locked -p kernel --test history`.
+
 **Capture is the bottleneck.** A reader on a train may have a few seconds and no connection. Requiring a title, OCR, classification or a live Mac loses material before search can help. Save the original first. Try a photo without text, remove the picker source, force-stop and reopen offline. The bytes must still be available. A thumbnail alone proves nothing. [Device evidence](../docs/verification/android-mac.md)
 
 **Keep interpretation reversible.** A transcription can be wrong. Display the original beside the working copy; never overwrite a photo with OCR or turn an archive operation into deletion. After appending, edit and reopen the destination: a readable result that the single-block editor can no longer save is a regression. If the write succeeded and refresh failed, retry the read, not the append. [Inbox checks](../mac/KnowledgeChecks.swift)

@@ -14,6 +14,8 @@ use std::{
 
 const FORMAT: u32 = 1;
 mod edits;
+mod history;
+pub use history::{HistoryFilter, HistoryPage, HistoryRow};
 const INVENTORY_LIMIT: usize = 32 * 1024 * 1024;
 const DELTA_LIMIT: usize = 64 * 1024 * 1024;
 // Only read-model columns cross the device boundary. Keep ID/version skeletons for
@@ -27,7 +29,16 @@ const TABLES: &[(&str, &str, &str)] = &[
     ),
     (
         "revisions",
-        "id,object_id,version,seq,author,iif(object_id IN masked,NULL,title),format,iif(object_id IN masked,NULL,content),iif(object_id IN masked,'{}',metadata)",
+        // A hidden note loses its link in the projection. Preserve only the processing
+        // fact on the visible capture, never the hidden note's identity or content.
+        "id,object_id,version,seq,author,iif(object_id IN masked,NULL,title),format,iif(object_id IN masked,NULL,content),
+         CASE WHEN object_id IN masked THEN '{}'
+              WHEN format='capture' AND EXISTS(
+                SELECT 1 FROM relations link JOIN objects n ON n.id=link.subject
+                WHERE link.target=revisions.object_id AND link.predicate='derived_from'
+                  AND link.review_state='accepted' AND link.retired_sequence IS NULL
+                  AND n.kind='note' AND n.id IN masked)
+              THEN json_set(metadata,'$.processed_without_target',1) || '' ELSE metadata END",
         "",
     ),
     (
@@ -420,7 +431,8 @@ impl Mirror {
         }
         // Deferred foreign keys probe these child rows for every parent inserted.
         tx.execute_batch(
-            "CREATE INDEX IF NOT EXISTS mirror_change_object ON changes(object_id);
+            "CREATE TABLE IF NOT EXISTS mirror_refresh(singleton INTEGER PRIMARY KEY CHECK(singleton=1), at_ms INTEGER NOT NULL) STRICT;
+             CREATE INDEX IF NOT EXISTS mirror_change_object ON changes(object_id);
              CREATE INDEX IF NOT EXISTS mirror_created ON objects(created_sequence);
              CREATE INDEX IF NOT EXISTS mirror_trashed ON objects(trash_sequence) WHERE trash_sequence IS NOT NULL;
              CREATE INDEX IF NOT EXISTS mirror_revision_seq ON revisions(seq);",
@@ -577,6 +589,7 @@ impl Mirror {
             )
             .optional()?
             .ok_or_else(mismatch)?;
+        tx.execute("INSERT OR REPLACE INTO mirror_refresh VALUES(1, CAST(unixepoch('subsec')*1000 AS INTEGER))", [])?;
         let current = edits::checkpoint(&tx)?;
         if delta.sequence < sequence {
             return Err(mismatch());
@@ -592,7 +605,7 @@ impl Mirror {
             && delta.base == delta.target
             && sequence == delta.sequence
         {
-            drop(tx);
+            tx.commit()?;
             return Ok(self.cleanup());
         }
         let rows = if editing {

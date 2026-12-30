@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.learning_bridge.BridgeException
+import uniffi.learning_bridge.HistoryFilter
 import uniffi.learning_bridge.MirrorCommit
 import uniffi.learning_bridge.replaceMirror
 import uniffi.learning_bridge.replacementInventory
@@ -19,6 +20,21 @@ import uniffi.learning_bridge.LibraryMirror as NativeMirror
 object LibraryMirror {
     // ponytail: one refresh at a time keeps inventory and delta ordered; shard by pair if multiple pairs are supported.
     private val refreshLock = Mutex()
+
+    internal fun history(
+        context: Context, store: DraftStore, filter: HistoryFilter, before: Long?, captureId: String?,
+    ): HistoryPage = synchronized(PairDevice) {
+        val peer = PairDevice.load(context)
+        if (peer == null || !File(pairDirectory(context, peer), "library").exists()) {
+            return@synchronized store.history(peer?.libraryId, null, filter, before, captureId)
+        }
+        try {
+            local(context, peer) { store.history(peer.libraryId, it, filter, before, captureId) }
+        } catch (_: BridgeException) {
+            // A broken or incompatible snapshot must not hide the phone's own originals.
+            store.history(peer.libraryId, null, filter, before, captureId).copy(reviewUnavailable = true)
+        }
+    }
 
     /** Runs a JSON query against the local mirror without contacting the Mac. */
     suspend fun query(context: Context, request: String): String = withContext(Dispatchers.IO) {
@@ -60,6 +76,7 @@ object LibraryMirror {
                 } else {
                     local(context, peer) { it.applyDelta(delta) }
                 }
+                TransferWorker.invalidate()
                 when (commit) {
                     MirrorCommit.UPDATED -> Refresh.UPDATED
                     MirrorCommit.CLEANUP_PENDING -> Refresh.CLEANUP_PENDING
