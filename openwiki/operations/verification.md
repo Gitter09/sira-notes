@@ -61,9 +61,9 @@ Run `cargo test --locked -p receiver --lib --test mirror` and the [isolated tran
 For an already paired verification APK with a refreshed synthetic capture, run this once with `MODE=allowed` and once with `MODE=withdrawn` after **End Library Access**, leaving the receiver on. Set `CAPTURE` to the synthetic capture ID. The test reads the offline copy before and after manual refresh; no Library UI is required.
 
 ```sh
-adb shell am instrument -w -e class local.learning.TransferTest#nativeReadConsent \
+adb shell am instrument -w -e class app.sira.android.TransferTest#nativeReadConsent \
   -e nativeConsent "$MODE" -e capture "$CAPTURE" \
-  local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner
+  app.sira.android.verification.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 In a disposable Mac Inbox, select a capture, open Write Note and edit the draft. Trigger several Inbox refreshes from another window. The draft should remain unchanged; dismissing should reload once. Make the disposable library unavailable for one refresh, then restore it. Expect the previous rows and selection alongside an error, then a successful retry.
@@ -100,7 +100,7 @@ Use JDK 21 and install `platforms;android-37.1` and `ndk;27.2.12479018` with `sd
 
 After `./scripts/build-android.sh`, run `./android/gradlew -p android :app:lintDebug :app:lintDeviceTest :app:lintRelease`. Warnings fail the build. Generate the bindings first so the API checks include the code that ships.
 
-For a configuration-only check without generating bindings, compiling or connecting a device, run `./android/gradlew -p android :app:tasks --all` from the repository root. Look for `assembleDeviceTest`, `assembleDeviceTestAndroidTest` and `connectedDeviceTestAndroidTest`. To build the APKs, first run `./scripts/build-android.sh` to generate the Kotlin bindings and native libraries. CI assembles both verification APKs and runs instrumentation on an API 35 emulator. Instrumentation targets `local.learning.verification`, never the personal app.
+For a configuration-only check without generating bindings, compiling or connecting a device, run `./android/gradlew -p android :app:tasks --all` from the repository root. Look for `assembleDeviceTest`, `assembleDeviceTestAndroidTest` and `connectedDeviceTestAndroidTest`. To build the APKs, first run `./scripts/build-android.sh` to generate the Kotlin bindings and native libraries. CI assembles both verification APKs and runs instrumentation on an API 35 emulator. Instrumentation targets `app.sira.android.verification`, never the personal app.
 
 ## Commit policy
 

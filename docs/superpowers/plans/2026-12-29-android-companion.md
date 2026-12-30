@@ -21,7 +21,7 @@ Phone verified cache      <-- requested digest ----  Mac originals
 
 One receipt proves delivery, never processing. No grant means no new library or review data. Existing offline copies cannot be remotely erased. Forgetting or replacing the pairing removes that mirror and cache, never local originals. Keep reading position, recents and navigation local and scoped to the pairing; clear them on replacement.
 
-**Execution:** `K/` means `android/app/src/main/java/local/learning/`; `T/` means `android/app/src/androidTest/java/local/learning/`. New files are marked **new**. Use one reviewable change per numbered task. Start with the specified consumer failure, implement the smallest fix, run its checks below and document the observed result. Update owning OpenWiki pages and changelog with behavior changes. No release on a failed data-integrity gate.
+**Execution:** `K/` means `android/app/src/main/java/app/sira/android/`; `T/` means `android/app/src/androidTest/java/app/sira/android/`. New files are marked **new**. Use one reviewable change per numbered task. Start with the specified consumer failure, implement the smallest fix, run its checks below and document the observed result. Update owning OpenWiki pages and changelog with behavior changes. No release on a failed data-integrity gate.
 
 ## 0. Establish trustworthy delivery and reads — complete
 
@@ -81,11 +81,13 @@ Files: `K/LibraryMirror.kt`, `K/LibraryScreen.kt`, `K/ReaderScreen.kt`, `K/Libra
 
 Files: `crates/kernel/tests/recall.rs`, `crates/kernel/src/mirror.rs`, `crates/android/src/lib.rs`, `mac/Library.swift`, `mac/KnowledgeChecks.swift`, `K/LibraryScreen.kt`, `K/ReaderScreen.kt`, `K/CaptureViewModel.kt`, `T/LibraryTest.kt`.
 
-- [ ] Check existing object and relationship semantics against membership tests before adding schema. Mac creates, renames, pins and deletes optional flat collections through registered commands. Android browses and scopes searches offline. One object may appear in multiple collections; removing membership or the collection never deletes it. Preserve uncategorized items and board semantics.
-- [ ] Follow backlinks, saved exchanges, pinned revisions and original evidence. Select a passage → Capture a thought. Save the selected excerpt, library/object/block identifiers, revision and locator with the observation. Preserve the quote if the source changes. Do not send library-derived context to a different destination without explicit review.
-- [ ] Test one note in two collections, rename, removal, offline refresh and a source edited before contextual delivery. Confirm Mac review resolves the original revision rather than the latest text.
+- [x] Check existing object and relationship semantics against membership tests before adding schema. Mac creates, renames, pins and deletes optional flat collections through registered commands. Android browses and scopes searches offline. One object may appear in multiple collections; removing membership or the collection never deletes it. Preserve uncategorized items and board semantics.
+- [x] Follow backlinks, saved exchanges, pinned revisions and original evidence. Select a passage → Capture a thought. Save the selected excerpt, library/object/block identifiers, revision and locator with the observation. Preserve the quote if the source changes. Do not send library-derived context to a different destination without explicit review.
+- [x] Test one note in two collections, rename, removal, offline refresh and a source edited before contextual delivery. Confirm Mac review resolves the original revision rather than the latest text.
 
 **Gate:** Complete the opening scenario in both directions using one synthetic library. No collection required at capture time.
+
+[Verification and limits](../../../openwiki/project/status-and-evidence.md#collections-and-connected-reading) · [Screen alternatives](../../../prototype/android-phase5/index.html) · [Shared chrome](../../../prototype/android-phase5/index.html#chrome). The selected compact frame uses 16 dp margins, 4 dp corners and inline navigation. Continue reading leads the Library list. Capture a thought stays visible while reading; text size and spacing live in Reader options.
 
 ## 6. Release review and rollback
 

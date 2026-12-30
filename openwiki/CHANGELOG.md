@@ -157,7 +157,7 @@ Keep checkout, Node and Android setup pinned to reviewed commits after Dependabo
 
 ## 2026-12-29 — Independent Android sync results
 
-An upload failure no longer prevents an authorized manual library refresh. Inbox observes visible delivery states instead of polling each row. [Transfer cases](../android/app/src/androidTest/java/local/learning/TransferTest.kt) distinguish retry, denial and cancellation; the real receiver case requires separate device authorization. No schema or permission expansion.
+An upload failure no longer prevents an authorized manual library refresh. Inbox observes visible delivery states instead of polling each row. [Transfer cases](../android/app/src/androidTest/java/app/sira/android/TransferTest.kt) distinguish retry, denial and cancellation; the real receiver case requires separate device authorization. No schema or permission expansion.
 
 ## 2026-12-29 — Offline mirror recovery
 
@@ -254,3 +254,13 @@ Android can now find a remembered passage, resume its saved revision and open a 
 ## 2026-12-30 — Android compatibility and receiver trust
 
 Kept minimum API 26, targeted API 37 and made lint warnings fail all three Android variant checks. Android now uses platform TLS validation with the exact Mac certificate instead of a custom trust manager. Existing phones need a [one-time rescan](operations/devices.md), not a new pairing. The [emulator and lint checks](project/status-and-evidence.md#offline-reader), eight receiver tests and Mac bridge build passed. Physical scanning and old Android runtime checks remain open.
+
+## 2026-12-30 — Android app identity
+
+The app now uses `app.sira.android` and the isolated build uses `app.sira.android.verification`. Launcher, system splash, delivery notifications and the widget picker use the Sira mark. Android treats the new ID as a [separate installation](operations/devices.md); it does not move data or pairing. No installation or runtime verification was performed for this change.
+
+## 2026-12-30 — Connected reading and native identity
+
+Collections group objects without moving them. The [client contract](reference/clients.md#collections-and-connected-reading) covers offline scope, original revisions and destination-bound thoughts. The Android [screen studies](../prototype/android-phase5/index.html) retain all alternatives; the shared compact frame keeps Capture accessible. The Mac bundle is `app.sira.mac`, with the Sira icon and wordmark. Focused kernel and bridge tests passed, including refresh, duplicate delivery and changed originals. These tests do not prove physical-device behavior.
+
+[Emulator and Mac verification](project/status-and-evidence.md#collections-and-connected-reading) subsequently passed. Refreshing the reader in place preserves the save confirmation when delivery state changes.

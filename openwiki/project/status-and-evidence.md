@@ -5,15 +5,15 @@ description: Distinguish physical transfer observations, synthetic tests and unb
 status: active
 tags: [evidence, android, mac, limitations]
 sources:
-  - repo://android/app/src/androidTest/java/local/learning/NavigationTest.kt#L32-L85
-  - repo://android/app/src/androidTest/java/local/learning/LibraryTest.kt#L7-L35
+  - repo://android/app/src/androidTest/java/app/sira/android/NavigationTest.kt#L32-L85
+  - repo://android/app/src/androidTest/java/app/sira/android/LibraryTest.kt#L7-L35
   - repo://crates/kernel/tests/mirror.rs#L17-L144
-  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
+  - repo://android/app/src/androidTest/java/app/sira/android/TransferTest.kt#L121-L235
   - repo://crates/receiver/tests/android.rs#L131-L153
   - repo://docs/verification/android-mac.md#L1-L24
   - repo://crates/receiver/tests/android.rs#L11-L26
   - repo://crates/receiver/tests/android.rs#L86-L106
-  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L35-L64
+  - repo://android/app/src/androidTest/java/app/sira/android/TransferTest.kt#L35-L64
   - repo://crates/android/tests/DesktopClient.swift#L3-L27
   - repo://crates/kernel/tests/foundation.rs#L179-L205
   - repo://docs/superpowers/plans/2026-12-27-personal-learning.md#L145-L158
@@ -50,7 +50,7 @@ The first run timed out displaying an offline search preview after receiver shut
 
 **Android 17, 2026-12-27.** The [earlier device report](../../docs/verification/android-mac.md) covers offline capture, delivery and a fresh hotspot connection. Its upload-only instructions predate the optional [library mirror](../architecture/sync.md).
 
-In the later physical mirror check, the isolated verification app timed out until the user granted local-network access. Direct Wi-Fi then completed the synthetic round trip in **1.59 seconds**, without USB forwarding. This is one observed run, not a latency guarantee. The [device case](../../android/app/src/androidTest/java/local/learning/TransferTest.kt) rejects a wrong pin, retries after dropping a receipt, reads the mirrored capture and compares a downloaded asset. The [Mac harness](../../crates/receiver/tests/android.rs) checks for one Inbox item and verifies both restored asset hashes.
+In the later physical mirror check, the isolated verification app timed out until the user granted local-network access. Direct Wi-Fi then completed the synthetic round trip in **1.59 seconds**, without USB forwarding. This is one observed run, not a latency guarantee. The [device case](../../android/app/src/androidTest/java/app/sira/android/TransferTest.kt) rejects a wrong pin, retries after dropping a receipt, reads the mirrored capture and compares a downloaded asset. The [Mac harness](../../crates/receiver/tests/android.rs) checks for one Inbox item and verifies both restored asset hashes.
 
 **Mac.** The [Swift smoke client](../../crates/android/tests/DesktopClient.swift) created a note and a board, placed the note, and reopened the board at sequence 3. That checks persistence through native bindings, separately from the app.
 
@@ -98,6 +98,14 @@ The 10,000-concept edit fell from 132.02 ms to 0.760 ms (72 B request, 811 B res
 - **Phase 1 — Workspace shell:** named layouts, pinnable and reorderable tabs, per-tab history, command palette, Quick Open, remappable shortcuts and appearance.
 - **Phase 2 — Retrieval:** passage search, Connections, History and Source References, plus linked and frozen readers. Open a revision from History when the exact historical version matters.
 - **Phase 3 — Capture review:** Inbox in a regular split-capable tab, original photo/audio inspection, on-device image text recognition, draft review, linked note creation or append with optional source, and archive/restore. The Mac receiver requires explicit approval after QR pairing; this permits capture upload, not library reads.
+
+## Collections and connected reading
+
+2026-12-30 · API 37 ARM64 emulator, isolated verification package, temporary Mac library and loopback TLS over ADB reverse. [The journey](../../crates/receiver/tests/android.rs) delivered one mixed capture after replay and verified both restored assets. After the receiver stopped, [Android navigation](../../android/app/src/androidTest/java/app/sira/android/NavigationTest.kt) exercised collection search, position restoration, a processed Inbox link, Connections and saving a quoted thought without overwriting the existing draft. [Kernel checks](../../crates/kernel/tests/mirror.rs) separately covered a changed source, wrong destination and mismatched quotation. This is not physical-device, LAN or release-signing evidence.
+
+The emulator runner reported 49 tests OK; opt-in scenarios require their own flags. Debug, deviceTest and release lint reported no issues. The Mac build, ad hoc signature verification, self-test and two-window restoration passed. The host build used Rust's LLVM linker with the macOS 15.2 SDK because the default host linker produced a misaligned proc-macro string pool.
+
+A separate physical Android 17 check installed the 0.1.0 debug APK, resolved the launcher and confirmed a cold start and the `app.sira.android` process. The app was no longer foreground at visual inspection. The rendered checks above are emulator evidence only. No personal pairing, data migration or physical sync was performed in this check.
 
 ## What remains open
 

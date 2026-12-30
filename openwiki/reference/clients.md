@@ -7,14 +7,14 @@ tags: [swift, kotlin, uniffi, boards]
 sources:
   - repo://crates/android/src/reader.rs#L1-L65
   - repo://crates/kernel/src/mirror/reader.rs#L1-L145
-  - repo://android/app/src/main/java/local/learning/LibraryScreen.kt#L35-L155
-  - repo://android/app/src/main/java/local/learning/ReaderScreen.kt#L66-L196
+  - repo://android/app/src/main/java/app/sira/android/LibraryScreen.kt#L35-L155
+  - repo://android/app/src/main/java/app/sira/android/ReaderScreen.kt#L66-L196
   - repo://crates/kernel/src/mirror/history.rs#L5-L100
-  - repo://android/app/src/main/java/local/learning/SiraApp.kt#L19-L72
+  - repo://android/app/src/main/java/app/sira/android/SiraApp.kt#L19-L72
   - repo://crates/kernel/src/client.rs#L6-L54
   - repo://crates/android/src/lib.rs#L46-L165
   - repo://crates/android/src/lib.rs#L182-L275
-  - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L96
+  - repo://android/app/src/main/java/app/sira/android/LibraryMirror.kt#L19-L96
   - repo://scripts/build-mac.sh#L1-L27
   - repo://scripts/build-android.sh#L1-L20
   - repo://crates/android/tests/DesktopClient.swift#L1-L40
@@ -55,3 +55,9 @@ Long-press Sira or add **Sira Capture** to the home screen. **Text note** focuse
 **Boards.** Create an object with `kind: "board"`. Read it for the version, placements and lines. Edit via `update` with `action: "board"`, board ID, `expected_version`, write IDs and an `op`: place, move, remove, line, undo or promote. Moving or removing a placement leaves its note intact; promoting a visual line into a relation requires human confirmation. The Swift test creates a note and board, places the note, then reopens and reads the board.
 
 See the [library guide](../../docs/knowledge.md#native-clients-and-offline-reading) for example payloads.
+
+## Collections and connected reading
+
+Mac creates a `collection` and edits its revision with `action: collection`, an expected version and `op: rename`, `pin` or `membership`. Trash removes the collection from browsing, not the objects. Membership is optional and nonexclusive. The phone's `shelf` accepts a collection ID; the scope applies to the parent item after passage matches and before pagination. [Scope and replay checks](../../crates/kernel/tests/mirror.rs).
+
+**Capture a thought** keeps the observation separate from `metadata.passage` (library, object, revision, anchor, locator and quoted text). Saving binds the outbox entry to that library. A different pairing cannot redirect it, even on manual retry. Mac Inbox resolves the saved revision or shows the quote with the original marked unavailable. Older receivers that reject new metadata require an update; keep the phone original.

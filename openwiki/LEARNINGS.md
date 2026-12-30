@@ -39,6 +39,8 @@ SQLite's `json_set` can embed an object inside `json_array` where a mirror row r
 
 ## Identity, retrieval and recovery
 
+**A delivery refresh is not a new reading session.** Replacing the entire page when the outbox changed disposed an open thought sheet during save. Refresh the pinned page in place; reset only for a different reader route or page. [The offline journey](../android/app/src/androidTest/java/app/sira/android/NavigationTest.kt) checks the visible confirmation, stored quote and unrelated draft.
+
 **A matching title is not an identity.** Rename a note and follow a backlink. The reference should still resolve. Compare a live link with a pinned revision after another edit. A video locator should still identify the moment even without playable media. Use the [old-address fixture](../crates/kernel/tests/recall.rs) to test the route from a remembered phrase to the evidence.
 
 **Location is not ownership.** Put one note on two boards, edit it and remove one placement. The surviving placement must reflect the edit and citations must survive. A drawn line does not assert a fact until the owner confirms promotion. The same distinction applies to closing a tab versus trashing a note. [Client operations](reference/clients.md)
