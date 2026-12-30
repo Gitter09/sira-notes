@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.verticalScroll
@@ -15,10 +17,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
@@ -111,12 +115,15 @@ internal fun LibraryBrowser(peer: Peer, open: (String, String?, Int) -> Unit) {
         kind = "collection"
         cursor = null
     }
-    BackHandler(kind != null || query.isNotEmpty() || cursor != null) {
-        kind = null
-        query = ""
-        cursor = null
+    val filtered = kind != null || query.isNotEmpty() || cursor != null
+    BackHandler(filtered || collectionId != null) {
+        if (filtered) {
+            kind = null
+            query = ""
+            cursor = null
+        } else leaveCollection()
     }
-    BackHandler(collectionId != null, onBack = ::leaveCollection)
+    val focus = LocalFocusManager.current
     val text = query.trim()
     val scroll = key(text, kind, cursor, collectionId) { rememberLazyListState() }
     val change by TransferWorker.changes.collectAsState()
@@ -151,6 +158,8 @@ internal fun LibraryBrowser(peer: Peer, open: (String, String?, Int) -> Unit) {
             }
         }
         OutlinedTextField(query, { query = it; cursor = null }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             label = { Text(if (collectionId == null) "Search offline library" else "Search this collection") },
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
@@ -230,9 +239,13 @@ internal fun LibraryBrowser(peer: Peer, open: (String, String?, Int) -> Unit) {
                     }
                 }
                 item {
-                    Row {
-                        if (cursor != null) TextButton(onClick = { cursor = null }) { Text("First page") }
-                        page.next?.let { next -> TextButton(onClick = { cursor = next }) { Text("Next page") } }
+                    FlowRow {
+                        if (cursor != null) TextButton(onClick = { cursor = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("First page")
+                        }
+                        page.next?.let { next ->
+                            TextButton(onClick = { cursor = next }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Next page") }
+                        }
                     }
                 }
             }
@@ -262,8 +275,8 @@ private fun Entry(title: String, snippet: String, open: () -> Unit, action: Stri
 
 @Composable
 private fun Message(message: String, action: String? = null, click: () -> Unit = {}) {
-    Column(Modifier.padding(16.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(message)
-        if (action != null) TextButton(onClick = click) { Text(action) }
+        if (action != null) TextButton(onClick = click, modifier = Modifier.heightIn(min = 48.dp)) { Text(action) }
     }
 }

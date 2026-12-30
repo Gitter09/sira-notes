@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,12 +83,11 @@ internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: St
         (draft.comment.isNotBlank() || draft.url.isNotBlank() || draft.parts.isNotEmpty())
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0), // The activity owns system and IME insets.
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("Saves on this phone, even offline.", Modifier.padding(start = 16.dp, top = 8.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { focus.clearFocus(); vm.save() },
                     enabled = ready && canSave,
@@ -207,7 +207,8 @@ internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: St
                                 TextButton(
                                     onClick = { vm.remove(part) },
                                     enabled = ready,
-                                    modifier = Modifier.semantics { contentDescription = "Remove $label" },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                        .semantics { contentDescription = "Remove $label" },
                                 ) { Text("Remove") }
                             }
                             if (photo) PhotoPreview(part.path, label)
@@ -215,6 +216,8 @@ internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: St
                         item {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             ReadingContext(draft.reading, vm.recent, vm::setReading, enabled = !vm.busy)
+                            Text("Saves on this phone, even offline.", Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
