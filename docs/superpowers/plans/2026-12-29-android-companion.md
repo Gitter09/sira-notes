@@ -43,15 +43,17 @@ Files: `K/MainActivity.kt`, `K/CaptureScreen.kt`, `K/SiraApp.kt` (**new**), `T/S
 
 **Gate:** No duplicate shares, inaccessible controls or lost drafts across entry points. Compare rendered Android screens with the approved study, not pixel-for-pixel browser typography.
 
-## 2. Unified capture and correction
+## 2. Unified capture and correction — complete
 
 Files: `K/CaptureScreen.kt`, `K/CaptureViewModel.kt`, `K/MainActivity.kt`, `K/CaptureWidget.kt` (**new**), `android/app/src/main/AndroidManifest.xml`, `crates/kernel/src/outbox.rs`, `crates/android/src/lib.rs`, `T/DraftTest.kt`, `T/ShareTest.kt`.
 
-- [ ] Reuse the persistent draft for typed text, shared URL, multiple picker photos, voice and optional source context. Wire shortcuts and widget to the same entry path. Never start recording without explicit action and permission. Recover after interruption, revoked picker access or microphone denial.
-- [ ] Present original, machine extraction and reviewed text separately. Preserve original bytes. Late OCR must not overwrite human edits. Save without waiting for OCR, a title, collection, network or Mac. Reopen and verify the corrected text reaches Mac review.
-- [ ] Allow correction of unsent content only through a Rust transaction that excludes claimed/frozen payloads and preserves replay identity. Once offered, including a lost acknowledgement, use a linked follow-up capture rather than mutating the offered manifest. Test the edit/claim race and a retry after uncertain delivery.
+- [x] Reuse the persistent draft for typed text, shared URL, multiple picker photos, voice and optional source context. Wire shortcuts and widget to the same entry path. Never start recording without explicit action and permission. Recover after interruption, revoked picker access or microphone denial.
+- [x] Present original, machine extraction and reviewed text separately. Preserve original bytes. Late OCR must not overwrite human edits. Save without waiting for OCR, a title, collection, network or Mac. Reopen and verify the corrected text reaches Mac review.
+- [x] Allow correction of unsent content only through a Rust transaction that excludes claimed/frozen payloads and preserves replay identity. Once offered, including a lost acknowledgement, use a linked follow-up capture rather than mutating the offered manifest. Test the edit/claim race and a retry after uncertain delivery.
 
 **Gate:** In airplane mode save mixed media, kill the app, remove the external source and reopen the private original. Check hashes, reviewed text and retained newer draft edits. Verify one Mac import after reconnect.
+
+**Gate evidence:** [Physical Android 17 verification](../../../openwiki/project/status-and-evidence.md#offline-capture-and-correction) used synthetic photo and audio sources and USB forwarding. On-device recognition was checked separately from delivery.
 
 ## 3. Lifecycle-aware Inbox
 

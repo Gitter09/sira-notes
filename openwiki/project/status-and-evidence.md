@@ -5,6 +5,8 @@ description: Distinguish physical transfer observations, synthetic tests and unb
 status: active
 tags: [evidence, android, mac, limitations]
 sources:
+  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
+  - repo://crates/receiver/tests/android.rs#L131-L153
   - repo://docs/verification/android-mac.md#L1-L24
   - repo://crates/receiver/tests/android.rs#L11-L26
   - repo://crates/receiver/tests/android.rs#L86-L106
@@ -26,6 +28,14 @@ sources:
 [Wiki index](../index.md) · [Verification](../operations/verification.md) · [Repository map](repository-map.md)
 
 ## What has run
+
+### Offline capture and correction
+
+**Physical Android 17, 2026-12-30.** In airplane mode the isolated app imported a synthetic PNG and WAV from temporary cache files, saved a mixed capture, persisted a newer draft and corrected the saved comment. After force-stop and deletion of both input files, a new process verified the private originals byte for byte, their digests, the correction and the newer draft. After reconnecting over USB loopback, the Mac Inbox review API returned the correction. Replaying a dropped acknowledgement and restoring a backup left one capture with the same manifest and both matching SHA-256 hashes. The [standard and pre-staged checks](../operations/devices.md#physical-offline-gate) both passed.
+
+The first run timed out displaying an offline search preview after receiver shutdown. An unchanged rerun passed; the cause is unknown. Three separate phone checks passed for manual second-photo recognition and review, reopening a correction with an unrelated draft, and follow-up replay. This did not exercise a live microphone, external picker provider, Wi-Fi transport or the Mac GUI.
+
+### Earlier delivery observations
 
 **Android 17, 2026-12-27.** The [earlier device report](../../docs/verification/android-mac.md) covers offline capture, delivery and a fresh hotspot connection. Its upload-only instructions predate the optional [library mirror](../architecture/sync.md).
 

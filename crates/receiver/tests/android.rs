@@ -58,6 +58,13 @@ fn android_delivery() -> anyhow::Result<()> {
             "hardware",
             "true",
             "-e",
+            "prepared",
+            if std::env::var("SIRA_PREPARED_CAPTURE").as_deref() == Ok("1") {
+                "true"
+            } else {
+                "false"
+            },
+            "-e",
             "offlineCheck",
             "true",
             "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
@@ -127,10 +134,16 @@ fn android_delivery() -> anyhow::Result<()> {
     assert_eq!(items.len(), 1);
     let item = &items[0];
     assert_eq!(item.assets.len(), 2);
+    assert_eq!(item.metadata["comment"], "Reviewed offline passage");
+    let review = library.inbox_page(false, 0)?;
+    assert_eq!(review[0].id, item.id);
+    assert_eq!(review[0].text, "Reviewed offline passage");
+    assert!(review[0].extracted.is_empty());
     let snapshot = root.path().join("backup");
     library.backup(&snapshot)?;
     let restored = Library::restore(snapshot, root.path().join("restore"))?;
     assert_eq!(restored.list_inbox()?.len(), 1);
+    assert_eq!(restored.read_capture(&item.id)?.digest()?, item.digest()?);
     for a in &item.assets {
         let data = std::fs::read(root.path().join("restore/assets").join(&a.digest))?;
         assert_eq!(hex::encode(openssl::sha::sha256(&data)), a.digest);

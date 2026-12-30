@@ -238,3 +238,7 @@ Recognition now targets the chosen photo, not always the first. Each saved revie
 ## 2026-12-30 — Correct saved phone captures without breaking delivery replay
 
 Inbox can revise text, URL and reading details before the first delivery claim. Schema 5 freezes claimed, upgraded and restored payloads because a pending item may already have reached a Mac. Corrections to these items become linked follow-ups. Rust checks covered the claim race, interrupted writes, stale edits, lost acknowledgements, migration and recovery. Fourteen offline API 37 checks passed, including reopening a correction with a separate draft intact. Regenerated Kotlin and Swift bindings built and the Swift Inbox smoke test passed. No physical-device transfer was run.
+
+## 2026-12-30 — Physical offline correction and delivery
+
+The receiver harness can now reuse the capture recovered after a phone force-stop instead of creating a new fixture at enrollment. Physical API 37 verified both original files, the newer draft, corrected Mac Inbox text, lost-ack replay and one restored capture over USB. The first offline preview timed out; both the unchanged rerun and standard harness passed. See [evidence and limits](project/status-and-evidence.md#offline-capture-and-correction).
