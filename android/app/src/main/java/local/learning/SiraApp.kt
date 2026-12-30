@@ -18,16 +18,24 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Library, Inbox, Settings, Capture }
+private enum class Screen { Library, Inbox, Settings, Capture, Delivery }
 
 @Composable
-internal fun SiraApp(vm: CaptureViewModel, entryVersion: Int, shortcut: String?) {
+internal fun SiraApp(
+    vm: CaptureViewModel, entryVersion: Int, shortcut: String?,
+    deliveryId: String?, closeDelivery: () -> Unit,
+) {
     var origin by rememberSaveable { mutableStateOf(Screen.Library) }
     // New entries overlay the current screen, even for identical payloads.
     var dismissed by rememberSaveable { mutableStateOf<Int?>(0) }
-    val screen = if (dismissed == entryVersion) origin else Screen.Capture
+    val screen = when {
+        deliveryId != null -> Screen.Delivery
+        dismissed != entryVersion -> Screen.Capture
+        else -> origin
+    }
     val states = rememberSaveableStateHolder()
     fun back() {
+        if (screen == Screen.Delivery) return closeDelivery()
         if (screen == Screen.Capture) {
             if (vm.recording) vm.stopRecording()
             dismissed = entryVersion
@@ -44,13 +52,15 @@ internal fun SiraApp(vm: CaptureViewModel, entryVersion: Int, shortcut: String?)
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (screen != Screen.Library) TextButton(onClick = ::back) { Text("Back") }
-                                Text(screen.name, Modifier.padding(horizontal = 16.dp),
+                                Text(if (screen == Screen.Delivery) "Inbox capture" else screen.name,
+                                    Modifier.padding(horizontal = 16.dp),
                                     style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             }
                         }
                         HorizontalDivider()
                         when (screen) {
                             Screen.Inbox -> InboxScreen(vm)
+                            Screen.Delivery -> key(deliveryId) { InboxScreen(vm, requireNotNull(deliveryId)) }
                             Screen.Settings -> SettingsScreen()
                             else -> {
                                 Box(Modifier.weight(1f)) {
@@ -83,6 +93,8 @@ private fun SettingsScreen() {
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = { devices = true }) { Text("Devices") }
+        HorizontalDivider()
+        DeliverySettings()
         HorizontalDivider()
         Text("Storage", style = MaterialTheme.typography.titleMedium)
         available?.let { Text("$it available on this phone") }

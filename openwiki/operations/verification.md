@@ -50,7 +50,7 @@ The concurrent edit case expects one conflict. The storage case sets a page limi
 
 The ignored receiver Android test seeds a DNS note, pairs the empty verification package, then stops the listener before a second instrumentation run. Keep the phone awake and unlocked through both runs. Check offline search for “old address”, the matching passage rather than its parent title, the expanded preview, return from Capture, recreation and a no-match query. Use only a disposable verification install: the test removes its pairing and phone library. If interrupted between runs, remove only the test packages before retrying.
 
-TalkBack testing is deferred for Android Phase 1. Widget placement is outside the current verification pass. No notification currently opens a delivered capture; Inbox status is not proof of delivery-alert routing.
+Run `DeliveryNotificationTest` with notification permission already granted on the isolated emulator to exercise opt-in, private notification text and the posted action. Without permission the posting case skips; routing and missing-capture checks still run. Verify that a rejected receipt and a pending retry never notify. TalkBack remains deferred and widget placement is outside the current pass.
 
 ## Native consent and review
 
