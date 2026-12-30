@@ -75,3 +75,5 @@ Recorded how to [keep Node declarations aligned with the adapter runtime](operat
 ## 2026-12-30 — Adapter toolchain
 
 Updated [`adapters/package.json`](../adapters/package.json) source line bounds and check lists in [verification](operations/verification.md) and [agents](reference/agents.md) after switching `typecheck` to `tsrs --noEmit --fast`, `test` to `oxnode --test`, and adding `lint` via [`@cloudflare/oxlint-config`](../adapters/oxlint.config.ts) (Node 22.18+).
+
+Documented the [Android Library launch and share return path](reference/clients.md) and moved [pairing instructions](operations/devices.md) under Settings.

@@ -65,16 +65,16 @@ class ShareTest {
             assertEquals(url, settledDraft(scenario).url)
             compose.onNodeWithText("Save").assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Saved on phone").isDisplayed() }
-            compose.onNodeWithText("Inbox").performClick()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Library").assertIsDisplayed()
+            compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
             fun awaitStatus() = compose.waitUntil(TIMEOUT_MS) {
                 compose.onNodeWithText("Sync: Unpaired").isDisplayed()
             }
             awaitStatus()
             scenario.recreate()
-            compose.waitUntil(TIMEOUT_MS) {
-                compose.onNodeWithText("Inbox").isDisplayed() || compose.onNodeWithText("Back").isDisplayed()
-            }
-            if (compose.onNodeWithText("Inbox").isDisplayed()) compose.onNodeWithText("Inbox").performClick()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed()
             awaitStatus()
         }
     }
@@ -83,15 +83,17 @@ class ShareTest {
         val url = "https://example.invalid/repeated"
         ActivityScenario.launch<MainActivity>(share(url)).use { scenario ->
             assertEquals(url, settledDraft(scenario).url)
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
             for (count in 1..2) {
-                compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
-                compose.onNodeWithText("Back").assertIsDisplayed()
-
                 scenario.onActivity { it.startActivity(share(url)) }
 
                 // startActivity returns before onNewIntent has dispatched the new share.
-                compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Capture").isDisplayed() }
+                compose.waitUntil(TIMEOUT_MS) { compose.onNodeWithText("Save").isDisplayed() }
                 assertEquals(List(count) { url }.joinToString("\n\n"), settledDraft(scenario).comment)
+                compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+                compose.onNodeWithText("Inbox").assertIsDisplayed()
+                compose.onNodeWithText("Back").assertIsDisplayed()
             }
         }
     }
@@ -145,23 +147,24 @@ class ShareTest {
         throw AssertionError("Capture did not settle in the expected activity configuration")
     }
 
-    private fun withFreshLibrary(test: (File) -> Unit) {
-        val root = File(context.filesDir, "library")
-        assertFalse("Share instrumentation requires an app install with no existing library", root.exists())
-        val syntheticIdentityFiles = listOf("installation-id", "installation-id.new", "installation-id.bak")
-            .map { File(context.filesDir, it) }
-            .filterNot(File::exists)
-        try {
-            test(root)
-        } finally {
-            check(root.deleteRecursively()) { "Could not delete synthetic share library" }
-            for (file in syntheticIdentityFiles) {
-                check(!file.exists() || file.delete()) { "Could not delete synthetic installation identity" }
-            }
-        }
-    }
-
     private companion object {
         const val TIMEOUT_MS = 10_000L
+    }
+}
+
+internal fun withFreshLibrary(test: (File) -> Unit) {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val root = File(context.filesDir, "library")
+    assertFalse("Navigation and share instrumentation require an app install with no existing library", root.exists())
+    val syntheticIdentityFiles = listOf("installation-id", "installation-id.new", "installation-id.bak")
+        .map { File(context.filesDir, it) }
+        .filterNot(File::exists)
+    try {
+        test(root)
+    } finally {
+        check(root.deleteRecursively()) { "Could not delete synthetic library" }
+        for (file in syntheticIdentityFiles) {
+            check(!file.exists() || file.delete()) { "Could not delete synthetic installation identity" }
+        }
     }
 }

@@ -2,7 +2,6 @@ package local.learning
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -30,7 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -42,7 +40,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +59,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CaptureScreen(vm: CaptureViewModel, shareVersion: Int = 0) {
-    var inboxShareVersion by rememberSaveable { mutableStateOf<Int?>(null) }
-    val inbox = inboxShareVersion == shareVersion
-    var showSync by rememberSaveable { mutableStateOf(false) }
-    if (showSync) SyncPanel(onDismiss = { showSync = false })
+internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
@@ -83,7 +76,6 @@ fun CaptureScreen(vm: CaptureViewModel, shareVersion: Int = 0) {
             if (vm.notice == notice) vm.clearNotice()
         }
     }
-    BackHandler(inbox) { inboxShareVersion = null }
 
     val draft = vm.draft
     val ready = draft != null && !vm.busy && !vm.recording
@@ -96,50 +88,32 @@ fun CaptureScreen(vm: CaptureViewModel, shareVersion: Int = 0) {
             TopAppBar(
                 title = {
                     Text(
-                        if (inbox) "Inbox" else "Capture",
+                        "Capture",
                         style = MaterialTheme.typography.headlineSmall,
                         fontFamily = FontFamily.Serif,
                     )
                 },
                 navigationIcon = {
-                    if (inbox) TextButton(onClick = { inboxShareVersion = null }) { Text("Back") }
+                    TextButton(onClick = onBack) { Text("Back") }
                 },
-                actions = {
-                    if (!inbox) {
-                        TextButton(
-                            onClick = { focus.clearFocus(); inboxShareVersion = shareVersion },
-                            enabled = !vm.recording,
-                        ) { Text("Inbox") }
-                        TextButton(
-                            onClick = { focus.clearFocus(); showSync = true },
-                            enabled = !vm.recording,
-                        ) { Text("Sync") }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (!inbox) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.navigationBarsPadding()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Button(
-                            onClick = { focus.clearFocus(); vm.save() },
-                            enabled = ready && canSave,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                                .fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text("Save") }
-                    }
-                }
+            Column(Modifier.navigationBarsPadding()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Button(
+                    onClick = { focus.clearFocus(); vm.save() },
+                    enabled = ready && canSave,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                        .fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Save") }
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            if (inbox) {
-                InboxScreen(vm)
-            } else if (draft == null) {
+            if (draft == null) {
                 Text(
                     if (vm.busy) "Opening draft…" else notice ?: "Draft unavailable. Reopen the app to try again.",
                     modifier = Modifier.padding(24.dp),
@@ -160,6 +134,7 @@ fun CaptureScreen(vm: CaptureViewModel, shareVersion: Int = 0) {
                                 onValueChange = vm::edit,
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("Note") },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
                                 placeholder = { Text("What do you want to remember?") },
                                 minLines = 4,
                                 maxLines = 8,
