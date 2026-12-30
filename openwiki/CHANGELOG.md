@@ -182,3 +182,7 @@ Android now scans a Mac enrollment offline with bundled ZXing, keeps the current
 ## 2026-12-30 — Bundled SQLite upgrade
 
 Enable rusqlite 0.44’s `fallible_uint` feature to retain checked integer conversions without changing query code, schema or formats. The receiver still maps SQLite’s disk-full error to HTTP 507. Use the [recovery runbook](operations/recovery.md#verifying-a-bundled-sqlite-upgrade) before release; compilation alone does not verify an upgraded library.
+
+## 2026-12-30 — Coordinated Android toolchain upgrade
+
+Migrated Gradle, AGP, Kotlin Compose and the Compose BOM together. AGP now owns Kotlin compilation; the build still consumes generated bindings and native libraries. Compose rejected SDK 37.0 during dependency checks, so use 37.1 without changing the supported Android versions or the isolated instrumentation package. See the [Android checks](operations/verification.md#android-build-and-instrumentation).
