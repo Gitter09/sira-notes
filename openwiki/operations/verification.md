@@ -52,6 +52,8 @@ The ignored receiver Android test seeds a DNS note, pairs the empty verification
 
 Run `DeliveryNotificationTest` with notification permission already granted on the isolated emulator to exercise opt-in, private notification text and the posted action. Without permission the posting case skips; routing and missing-capture checks still run. Verify that a rejected receipt and a pending retry never notify. TalkBack remains deferred and widget placement is outside the current pass.
 
+On a physical phone, enable **Settings → Delivery notifications** in the isolated app and allow the Android prompt. Deliver a synthetic capture to a disposable Mac library. Before removing the fixture, open Library and tap **Capture delivered to Mac → View in Inbox** in the shade. Expect one alert without capture contents, dismissal on tap, the matching original with **Delivered to Mac**, and Back to Library. The ordinary receiver test removes its fixture automatically; it does not wait for this manual tap.
+
 ## Native consent and review
 
 Run `cargo test --locked -p receiver --lib --test mirror` and the [isolated transfer check](devices.md). With a separate physical verification phone, save a synthetic photo and audio capture while the Mac is off. Pair through the Mac Devices sheet. Verify uploads work while reads are denied, then match the fingerprint, allow reads, sync and open an attachment. End access: a new download must be denied, and cached text must still open. Restart receiving and check access stays off.

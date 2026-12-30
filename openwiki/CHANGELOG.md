@@ -222,3 +222,7 @@ The isolated Android 17 app refreshed a synthetic DNS note over USB reverse. Aft
 Android can now post a quiet notification after a matching Mac receipt is recorded. Each alert opens its own Inbox capture without showing the original text in system UI. The setting defaults to off. Delivery tests distinguish retries and invalid receipts from accepted delivery; routing tests cover multiple alerts, missing originals and recreation.
 
 On the Android 17 emulator, 14 focused checks passed. A separate ADB reverse receiver run posted one silent alert after receipt replay. Tapping it after fixture cleanup opened “Capture unavailable” and dismissed the alert. The posting test opened a retained capture through its notification action. Both routing tests passed on the Android 17 phone; the phone’s permission prompt and notification shade remain unverified.
+
+## 2026-12-30 — Physical delivery alert verified
+
+On a physical Android 17 phone, the owner allowed the isolated app’s notification prompt and tapped the single generic alert after a synthetic USB delivery. A temporary instrumentation check confirmed the alert dismissed, the correct original opened with “Delivered to Mac”, and Back returned to Library. Receipt replay and backup restore retained one capture with matching photo and audio hashes. Both verification packages and the USB tunnel were removed. This checked the Allow path, not denial or later revocation.
