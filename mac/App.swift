@@ -23,6 +23,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var isCreating = false
     private var isSaving = false
     private var isRenaming = false
+    private var isManagingCollections = false
     private enum QuitState {
         case idle, saving, ready
     }
@@ -59,12 +60,28 @@ final class App: NSObject, NSApplicationDelegate {
         }
         let root = explicitRoot ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Sira/Phase0", isDirectory: true)
+        if checks.isEmpty && explicitRoot == nil && !arguments.contains("--self-test") {
+            preservePreferences()
+        }
         let app = NSApplication.shared
         let delegate = App(root: checks.isEmpty ? root : root.resolvingSymlinksInPath(), workspaceCheck: checks.first)
         app.delegate = delegate
         if !checks.isEmpty { app.setActivationPolicy(.accessory) }
         else if !arguments.contains("--self-test") { app.setActivationPolicy(.regular) }
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    private static func preservePreferences() {
+        guard let identifier = Bundle.main.bundleIdentifier, identifier == "app.sira.mac" else { return }
+        let defaults = UserDefaults.standard
+        var current = defaults.persistentDomain(forName: identifier) ?? [:]
+        let marker = "Sira.MigratedPhase0Preferences"
+        guard current[marker] == nil else { return }
+        for (key, value) in defaults.persistentDomain(forName: "local.sira.phase0") ?? [:] where current[key] == nil {
+            current[key] = value
+        }
+        current[marker] = true
+        defaults.setPersistentDomain(current, forName: identifier)
     }
 
     private static func isWorkspaceCheckRoot(_ url: URL) -> Bool {
@@ -725,6 +742,32 @@ final class App: NSObject, NSApplicationDelegate {
                     workspace.render()
                 }
             }
+        case .collections, .createCollection, .renameCollection, .pinCollection, .deleteCollection,
+             .addToCollection, .removeFromCollection:
+            guard !isManagingCollections, let window = workspace.window, window.attachedSheet == nil else {
+                workspace.status("Finish the current dialog first")
+                return
+            }
+            let tab = workspace.desk.current
+            let active = (tab.kind == .reader ? subject(of: tab) : workspace.selectedPreview) ?? subject(of: tab)
+            let workflow = CollectionCommands(library: library, window: window, status: { [weak workspace] message in
+                workspace?.status(message)
+            }, open: { [weak self, weak workspace] hit in
+                guard let self, let workspace else { return }
+                if hit.kind == "note", self.sessions.ids.contains(hit.id) {
+                    self.openNote(hit.id, newTab: true, in: workspace)
+                } else {
+                    workspace.snapshot()
+                    workspace.desk.present(.reader, target: hit)
+                    workspace.render()
+                }
+            })
+            isManagingCollections = true
+            Task {
+                defer { isManagingCollections = false }
+                do { try await workflow.run(action, active: active) }
+                catch { workspace.status("Collection action failed: \(error.localizedDescription)") }
+            }
         case .deleteNote:
             if let id = liveNote(of: workspace.desk.current) { confirmTrash(id, in: workspace) }
         case .reader, .connections, .source, .history, .linkedReader:
@@ -808,7 +851,7 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitState == .ready || windows.isEmpty { return .terminateNow }
         guard !isQuitting else { return .terminateCancel }
-        guard !isCreating, !isSaving, !isRenaming else {
+        guard !isCreating, !isSaving, !isRenaming, !isManagingCollections else {
             let message = "An operation is still in progress. Try Quit again when it finishes."
             if workspaceCheck != nil { Self.failWorkspaceCheck(message) }
             front?.status(message)

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor
 final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
@@ -73,6 +74,8 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearc
 
         let search = button(.librarySearch, "Search Library", "magnifyingglass")
         let inbox = button(.inbox, "Inbox", "tray")
+        let collections = button(.collections, "Collections", "folder")
+        let wordmark = NSHostingView(rootView: SiraWordmark())
         searchShortcut.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         searchShortcut.textColor = WorkspaceColors.muted
         searchShortcut.lineBreakMode = .byTruncatingTail
@@ -95,7 +98,7 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearc
         tools.alignment = .centerY
         tools.spacing = 4
 
-        let stack = NSStackView(views: [search, inbox, openWorkspace, header, filter, list, tools])
+        let stack = NSStackView(views: [wordmark, search, inbox, collections, openWorkspace, header, filter, list, tools])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 4
@@ -111,6 +114,7 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearc
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
             search.widthAnchor.constraint(equalTo: stack.widthAnchor),
             inbox.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            collections.widthAnchor.constraint(equalTo: stack.widthAnchor),
             searchShortcut.trailingAnchor.constraint(equalTo: search.trailingAnchor, constant: -8),
             searchShortcut.centerYAnchor.constraint(equalTo: search.centerYAnchor),
             searchShortcut.widthAnchor.constraint(lessThanOrEqualToConstant: 64),

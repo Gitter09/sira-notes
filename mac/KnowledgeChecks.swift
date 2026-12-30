@@ -11,6 +11,7 @@ func knowledgeChecks(sandbox: URL) async throws {
     }
     let explanation = seed[0]
     let studyCopy = seed[1]
+    try await checkCollections(library, member: explanation.id)
     let search = try await library.search("old")
     guard let hit = search.items.first(where: { $0.id == explanation.id && $0.kind == "note" }) else {
         throw CheckFailure(message: "Library Search for 'old' missed the seeded explanation: \(search.items)")
@@ -77,6 +78,27 @@ func knowledgeChecks(sandbox: URL) async throws {
     desk.updatePanel(searchTab, query: "old", target: hit)
     desk.present(.reader, target: hit, beside: true, follow: true)
     try await checkToolWindow(desk: desk, sessions: sessions, result: hit)
+}
+
+private func checkCollections(_ library: Library, member: String) async throws {
+    let created = try await library.createCollection("Synthetic collections check")
+    try require(!created.pinned && created.members.isEmpty, "A new collection was not empty and unpinned")
+    let renamed = try await library.updateCollection(created, .rename("Renamed collections check"))
+    let pinned = try await library.updateCollection(renamed, .pin(true))
+    let added = try await library.updateCollection(pinned, .membership(member, true))
+    let listed = try await library.collections()
+    try require(listed.first?.id == added.id && listed.first?.title == renamed.title &&
+                listed.first?.pinned == true, "Collection search did not surface the renamed, pinned collection")
+    let members = try await library.collectionMembers(added)
+    try require(members.map(\.id) == [member], "Browsing a collection did not return its live member")
+    let removed = try await library.updateCollection(added, .membership(member, false))
+    let unpinned = try await library.updateCollection(removed, .pin(false))
+    try require(unpinned.members.isEmpty && !unpinned.pinned, "Removing and unpinning did not persist")
+    try await library.trashCollection(unpinned)
+    let remaining = try await library.collections()
+    let original = try await library.read(member)
+    try require(!remaining.contains { $0.id == created.id } && original.id == member,
+                "Trashing a collection did not remove just the collection")
 }
 
 private extension NSView {

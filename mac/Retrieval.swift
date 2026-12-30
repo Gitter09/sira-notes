@@ -33,6 +33,17 @@ extension Library {
         return HitPage(items: page.items.map { $0.hit() }, cursor: page.next_cursor)
     }
 
+    func collectionMembers(_ collection: LibraryCollection) throws -> [Hit] {
+        try collection.members.compactMap { id in
+            do {
+                let item: RetrievalObject = try query("read", ["id": id, "limit": 1])
+                return item.hit()
+            } catch BridgeError.NotFound {
+                return nil
+            }
+        }
+    }
+
     func reading(_ id: String, revision: String? = nil) throws -> Reading {
         let record = try retrievalRead(id, revision: revision)
         var parts = record.parts
