@@ -6,7 +6,7 @@ status: active
 tags: [agents, omp, pi, mcp, privacy]
 sources:
   - repo://adapters/README.md#L1-L33
-  - repo://adapters/package.json#L1-L16
+  - repo://adapters/package.json#L1-L22
   - repo://crates/cli/src/mcp.rs#L7-L22
   - repo://docs/knowledge.md#L78-L90
 ---

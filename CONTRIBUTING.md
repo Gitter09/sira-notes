@@ -32,7 +32,7 @@ Choose the part you're changing. You don't need both native toolchains to fix a 
 | Mac | [Build the sample workspace](openwiki/quickstart.md#try-the-native-mac-workspace) with Xcode command-line tools, rustup and Perl | [Run the native checks](openwiki/operations/verification.md#native-mac-checks), try the interaction and reopen the workspace. |
 | Android | [Build and pair a test device](openwiki/operations/devices.md) | Use the isolated verification app. Say which steps ran on hardware. |
 | Rust and CLI | [Try a temporary library](openwiki/quickstart.md#try-the-cli) | Run the affected locked tests, formatting and Clippy. For example: `cargo test --locked -p kernel --test recall`. |
-| OMP and Pi | [Review an exchange](openwiki/reference/agents.md) | Build the Mac CLI with `cargo build --locked -p knowledge`. With Node 22, run `npm ci`, `npm run typecheck` and `npm test` in `adapters/`. |
+| OMP and Pi | [Review an exchange](openwiki/reference/agents.md) | Build the Mac CLI with `cargo build --locked -p knowledge`. With Node 22.18+, run `npm ci`, `npm run lint`, `npm run typecheck` and `npm test` in `adapters/`. |
 | Documentation | [Find the owning guide](openwiki/index.md) | Follow the changed steps and check links and source references. |
 
 Use a disposable library with synthetic data. Never point `SIRA_HOME` at a personal library or reset a paired phone to reproduce a bug.
