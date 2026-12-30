@@ -107,3 +107,5 @@ Recorded [collection and passage contracts](reference/clients.md#collections-and
 Recorded the [Android release review](project/status-and-evidence.md#android-release-review), separating physical results, host measurements and unverified recovery paths.
 
 Added the [two-network procedure](operations/devices.md#background-retry-on-a-second-network), bounded delivery semantics and restored quote restrictions, with verification outcomes and remaining limits.
+
+Documented [rotating pairing codes and Obtainium](operations/devices.md), [populated upgrades and signing](operations/verification.md#android-release-candidate), and the separate native, emulator and publication evidence.

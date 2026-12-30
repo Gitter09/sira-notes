@@ -35,7 +35,7 @@ sources:
 **Correct a saved capture.** In Inbox, tap **Correct capture** to change the comment, URL or reading details. If delivery has started, or the capture came from an older installation or backup, include a comment. **Save correction** then creates a linked follow-up. Otherwise it revises the unsent capture in place. The original media and any unfinished composer draft stay intact.
 
 1. Set up the [Android build toolchain](verification.md#android-build-and-instrumentation). Run `./scripts/build-android.sh` from the repository root with Rust and `cargo ndk` available. It generates Kotlin bindings and `arm64-v8a`/`x86_64` libraries. In `android/`, run `./gradlew :app:assembleDebug`. Install the debug build on your intended device for personal use. For automated verification, skip personal setup and use the [isolated build instructions](../../docs/verification/android-mac.md).
-2. On a trusted LAN, open **Inbox → Devices → Start Receiving** on the Mac. From Android Library, tap **Settings → Devices → Scan Mac QR code**, allow camera access and fit the whole code inside the frame. Check the Mac address before continuing. Decoding works offline; pairing needs the local network. You can also paste a private enrollment directly in Sync. Never open it in a browser. The code expires after five minutes.
+2. On a trusted LAN, open **Inbox → Devices → Start Receiving** on the Mac. In Android **Settings → Devices → Scan pairing code**, allow camera access. Hold the whole white border inside the outline while the codes rotate. The count advances as the phone reads each distinct part; missed codes repeat. Check the Mac address before continuing. Older phones can use **Use one code for older phones**. Decoding works offline; pairing needs the local network. You can also paste a private enrollment directly in Devices. Never open it in a browser. The code expires after five minutes.
 3. **Pair and send pending captures** sends every queued capture to that Mac. Check the phone ID on both screens before choosing **Allow Uploads**. This does not allow library reads.
 4. Optional: match the phone ID and certificate fingerprint in Android **Sync** with the entry in **Devices**. Choose **Allow Library Access** only for the intended phone. This shares the entire visible text library, including conversations, history and evidence, plus attachments on demand. Keep Devices open and tap **Sync now** on Android.
 5. **End Library Access** denies new read requests but still permits uploads. It cannot recall a response already authorized or erase offline copies. Stop receiving or close Devices to end this run. Restarting and re-pairing both require fresh read approval.
@@ -49,6 +49,12 @@ If delivery remains pending, check permission, LAN reachability and the receiver
 Test with the isolated `deviceTest` APKs, never the personal app. With an empty verification app, authorized `adb`, selected `ANDROID_SERIAL`, Local Network access and `TEST_ADDRESS` set to the Mac LAN IPv4 address, run `cargo test -p receiver --test android -- --ignored --nocapture`. It exercises lost-ack replay, mirror reads, attachment fetch and backup/restore against a disposable library.
 
 **Changing Android package identity:** `app.sira.android` is a separate installation from the old `local.learning` app. It does not inherit drafts, pending captures, pairing or the offline mirror. Keep the old app installed until you have recovered any unsent work. Use the separate `app.sira.android.verification` app for checks.
+
+## Updates with Obtainium
+
+Sira is still a source preview. After a signed APK is published, use **Add app** in [Obtainium](https://github.com/ImranR98/Obtainium) with `https://github.com/Gitter09/sira-notes`, or open `obtainium://add/https://github.com/Gitter09/sira-notes` on Android. Select the universal `sira-v…apk`, not a source archive. Prereleases require opting in. No public APK means there is no update to install yet.
+
+Android requires the same package and signing identity for an in-place update. A debug installation cannot switch to a different release certificate in place. **Do not uninstall to work around this:** it can erase drafts, local captures and pairing. Keep using the original signer until a safe migration is available.
 
 ## Reading offline
 

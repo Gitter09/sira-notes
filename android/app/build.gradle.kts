@@ -14,8 +14,8 @@ android {
         applicationId = "app.sira.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("siraVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("siraVersionName").getOrElse("0.1.0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
