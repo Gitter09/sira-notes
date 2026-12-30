@@ -19,7 +19,8 @@ func verifyMenuRouting(in window: NSWindow) throws {
     for action in Action.allCases {
         let matches = menuItems.filter { $0.representedObject as? String == action.rawValue }
         guard matches.count == 1, let item = matches.first,
-              item.target is Commands, item.action != nil, !item.keyEquivalent.isEmpty else {
+              item.target is Commands, item.action != nil,
+              item.keyEquivalent.isEmpty == Shortcuts.shared.binding(action).key.isEmpty else {
             throw MenuCheckFailure(message: "Expected one main menu binding for \(action.rawValue)")
         }
     }

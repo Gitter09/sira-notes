@@ -232,6 +232,9 @@ private struct CaptureOriginal: View {
                     Text(item.created).font(.caption).foregroundStyle(.secondary)
                 }
                 Text(item.title).font(.title2.weight(.semibold))
+                if let passage = item.passage {
+                    Text(passage).font(.custom("Georgia", size: 17)).textSelection(.enabled)
+                }
                 ForEach(media.indices, id: \.self) { index in
                     let asset = media[index]
                     if asset.audio { AudioControls(url: asset.url).frame(height: 52) }

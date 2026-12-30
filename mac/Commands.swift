@@ -9,6 +9,8 @@ enum Action: String, CaseIterable {
     case saveWorkspace, openWorkspace, deleteWorkspace, renameWorkspace, quickOpen
     case librarySearch, reader, connections, history, linkedReader, freezeReader
     case inbox
+    case collections, createCollection, renameCollection, pinCollection, deleteCollection
+    case addToCollection, removeFromCollection
     case renameNote, deleteNote, editNote, refreshPane, focusTool, paneKeys
 
     var binding: (title: String, key: String, modifiers: NSEvent.ModifierFlags, aliases: String) {
@@ -16,6 +18,13 @@ enum Action: String, CaseIterable {
         case .palette: ("Command Palette…", "k", .command, "search commands")
         case .newNote: ("New Note", "n", .command, "create document")
         case .inbox: ("Inbox", "i", [.command, .shift], "captures archive review receive pair device")
+        case .collections: ("Browse Collections…", "", [], "members groups")
+        case .createCollection: ("New Collection…", "", [], "create group")
+        case .renameCollection: ("Rename Collection…", "", [], "change title")
+        case .pinCollection: ("Pin or Unpin Collection…", "", [], "favorite")
+        case .deleteCollection: ("Move Collection to Trash…", "", [], "delete collection")
+        case .addToCollection: ("Add Active Item to Collection…", "", [], "membership")
+        case .removeFromCollection: ("Remove Active Item from Collection…", "", [], "membership")
         case .newTab: ("New Tab", "t", .command, "duplicate")
         case .newWindow: ("New Window", "n", [.command, .shift], "workspace")
         case .moveWindow: ("Move Tab to New Window", "t", [.command, .option], "detach")
@@ -73,6 +82,13 @@ enum Action: String, CaseIterable {
         case .quickOpen, .openNote: "doc.text.magnifyingglass"
         case .newNote: "doc.badge.plus"
         case .inbox: "tray"
+        case .collections: "folder"
+        case .createCollection: "folder.badge.plus"
+        case .renameCollection: "character.cursor.ibeam"
+        case .pinCollection: "pin"
+        case .deleteCollection: "trash"
+        case .addToCollection: "plus"
+        case .removeFromCollection: "minus"
         case .newTab: "plus.rectangle"
         case .newWindow: "macwindow.badge.plus"
         case .moveWindow: "macwindow.on.rectangle"
@@ -119,6 +135,7 @@ enum Action: String, CaseIterable {
 final class Commands: NSObject, NSWindowDelegate {
     private let run: (Action) -> Void
     private var panel: CommandPanel?
+    private var aboutPanel: NSPanel?
     private weak var owner: NSWindow?
     private weak var priorResponder: NSResponder?
 
@@ -148,7 +165,7 @@ final class Commands: NSObject, NSWindowDelegate {
         }
 
         let app = menu("Sira")
-        app.addItem(withTitle: "About Sira", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "About Sira", action: #selector(showAbout), keyEquivalent: "").target = self
         app.addItem(.separator())
         add([.settings], to: app)
         app.addItem(.separator())
@@ -180,6 +197,11 @@ final class Commands: NSObject, NSWindowDelegate {
         view.addItem(.separator())
         add([.connections, .source, .history], to: view)
 
+        let collections = menu("Collections")
+        add([.collections, .createCollection, .renameCollection, .pinCollection, .deleteCollection], to: collections)
+        collections.addItem(.separator())
+        add([.addToCollection, .removeFromCollection], to: collections)
+
         let windows = menu("Window")
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windows.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
@@ -191,6 +213,21 @@ final class Commands: NSObject, NSWindowDelegate {
         windows.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.mainMenu = main
         NSApp.windowsMenu = windows
+    }
+
+    @objc private func showAbout() {
+        if let aboutPanel {
+            aboutPanel.makeKeyAndOrderFront(nil)
+            return
+        }
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 180),
+                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        panel.title = "About Sira"
+        panel.isReleasedWhenClosed = false
+        panel.contentView = NSHostingView(rootView: SiraAbout())
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        aboutPanel = panel
     }
 
     @objc private func invoke(_ item: NSMenuItem) {

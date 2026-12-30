@@ -5,7 +5,9 @@
     <key>CFBundleExecutable</key>
     <string>Sira</string>
     <key>CFBundleIdentifier</key>
-    <string>local.sira.phase0</string>
+    <string>app.sira.mac</string>
+    <key>CFBundleIconFile</key>
+    <string>Sira.icns</string>
     <key>CFBundleName</key>
     <string>Sira</string>
     <key>CFBundlePackageType</key>

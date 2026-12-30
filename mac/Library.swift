@@ -7,6 +7,20 @@ struct Record: Sendable {
     let version: Int
 }
 
+struct LibraryCollection: Sendable {
+    let id: String
+    let title: String
+    let version: Int
+    let members: [String]
+    let pinned: Bool
+}
+
+enum CollectionChange: Sendable {
+    case rename(String)
+    case pin(Bool)
+    case membership(String, Bool)
+}
+
 actor Library {
     private let root: URL
     private var store: Store?
@@ -69,6 +83,64 @@ actor Library {
     }
 
     func read(_ id: String) async throws -> Record { try readNote(id) }
+
+    func collections() throws -> [LibraryCollection] {
+        var values: [LibraryCollection] = []
+        var cursor: String?
+        repeat {
+            let page = try search("", kind: "collection", cursor: cursor)
+            for item in page.items { values.append(try collection(item.id)) }
+            cursor = page.cursor
+        } while cursor != nil
+        return values.sorted {
+            if $0.pinned != $1.pinned { return $0.pinned }
+            return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+    }
+
+    func createCollection(_ title: String) throws -> LibraryCollection {
+        let result = try mutate(.create, request: UUID().uuidString, fields: ["kind": "collection", "title": title])
+        return try collection(result.id)
+    }
+
+    func updateCollection(_ collection: LibraryCollection, _ change: CollectionChange) throws -> LibraryCollection {
+        var fields: [String: Any] = ["action": "collection", "id": collection.id, "expected_version": collection.version]
+        switch change {
+        case .rename(let title):
+            fields["op"] = "rename"
+            fields["title"] = title
+        case .pin(let enabled):
+            fields["op"] = "pin"
+            fields["enabled"] = enabled
+        case .membership(let id, let enabled):
+            fields["op"] = "membership"
+            fields["object_id"] = id
+            fields["enabled"] = enabled
+        }
+        _ = try mutate(.update, request: UUID().uuidString, fields: fields)
+        return try self.collection(collection.id)
+    }
+
+    func trashCollection(_ collection: LibraryCollection) throws {
+        _ = try mutate(.update, request: UUID().uuidString, fields: [
+            "action": "trash", "id": collection.id, "expected_version": collection.version,
+        ])
+    }
+
+    private func collection(_ id: String) throws -> LibraryCollection {
+        struct State: Decodable {
+            struct Metadata: Decodable {
+                let members: [String]
+                let pinned: Bool
+            }
+            let title: String
+            let version: Int
+            let metadata: Metadata
+        }
+        let state: State = try query("read", ["id": id])
+        return LibraryCollection(id: id, title: state.title, version: state.version,
+                                 members: state.metadata.members, pinned: state.metadata.pinned)
+    }
 
     private struct Envelope<Result: Decodable>: Decodable { let result: Result }
     private struct Mutation: Decodable {

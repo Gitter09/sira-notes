@@ -21,7 +21,27 @@ swiftc "${swift_args[@]}" \
 "$output/desktop-client-test"
 
 app="$output/Sira.app"
-mkdir -p "$app/Contents/MacOS"
+resources="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$resources"
+brand="$PWD/assets/brand"
+artwork=$(mktemp -d "$output/brand.XXXXXX")
+trap 'rm -rf "$artwork"' EXIT
+iconset="$artwork/Sira.iconset"
+mkdir "$iconset"
+sips -s format png "$brand/sira-app-icon-mac.svg" --out "$artwork/icon.png" >/dev/null
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        pixels=$((size * scale))
+        suffix=""
+        if [[ "$scale" == 2 ]]; then suffix="@2x"; fi
+        sips -z "$pixels" "$pixels" "$artwork/icon.png" --out "$iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+    done
+done
+iconutil -c icns "$iconset" -o "$resources/Sira.icns"
+for appearance in light dark; do
+    wordmark="sira-wordmark-$appearance"
+    sips -s format png "$brand/$wordmark.svg" --out "$resources/$wordmark.png" >/dev/null
+done
 swiftc "${swift_args[@]}" mac/*.swift -o "$app/Contents/MacOS/Sira"
 cp mac/Info.plist "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
