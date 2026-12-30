@@ -69,3 +69,5 @@ Added [recovery verification guidance](operations/recovery.md#verifying-a-bundle
 ## 2026-12-30 — Android build requirements
 
 Documented [SDK 37 setup and the device-free Gradle configuration check](operations/verification.md#android-build-and-instrumentation), and linked the setup from the device guide.
+
+Recorded how to [keep Node declarations aligned with the adapter runtime](operations/verification.md#pull-request-checks-and-preview-drafts).
