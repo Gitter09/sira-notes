@@ -118,6 +118,61 @@ class TransferTest {
         }
     }
 
+    private val media = listOf("photo" to "photo.png", "audio" to "audio.wav")
+    private val reviewed = "Reviewed offline passage"
+    private val newer = "Keep this newer draft"
+
+    private fun prepareCapture() {
+        check(!File(context.filesDir, "library").exists() && PairDevice.load(context) == null)
+        DraftStore(context).use { drafts ->
+            val parts = media.map { (role, name) ->
+                val file = File(context.cacheDir, name)
+                InstrumentationRegistry.getInstrumentation().context.assets.open("media/$name").use { source ->
+                    file.outputStream().use { source.copyTo(it) }
+                }
+                stageImport(drafts.staging, role, file::inputStream)
+            }
+            val draft = drafts.load().copy(parts = parts, comment = "Uncorrected passage")
+            drafts.persist(drafts.save(draft).copy(comment = newer))
+            val original = drafts.inbox().single()
+            assertEquals(draft.id, drafts.correct(original, draft.copy(comment = reviewed), "offline-review"))
+        }
+    }
+
+    private fun verifyCapture(): String = DraftStore(context).use { drafts ->
+        assertEquals(newer, drafts.load().comment)
+        val capture = drafts.inbox().single()
+        assertEquals(reviewed, capture.comment)
+        for ((role, name) in media) {
+            assertFalse(File(context.cacheDir, name).exists())
+            val part = capture.parts.single { it.role == role }
+            val file = File(part.path)
+            assertEquals(part, finalizePart(file, role))
+            InstrumentationRegistry.getInstrumentation().context.assets.open("media/$name").use {
+                assertArrayEquals(it.readBytes(), file.readBytes())
+            }
+        }
+        capture.id
+    }
+
+    private fun requireOfflineVerification() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("hardware") == "true")
+        check(context.packageName == "local.learning.verification")
+        check(android.provider.Settings.Global.getInt(context.contentResolver,
+            android.provider.Settings.Global.AIRPLANE_MODE_ON) == 1)
+        check(PairDevice.load(context) == null)
+    }
+
+    @Test fun prepareOfflineCapture() {
+        requireOfflineVerification()
+        prepareCapture()
+    }
+
+    @Test fun reopenOfflineCapture() {
+        requireOfflineVerification()
+        verifyCapture()
+    }
+
     @Test fun pairedTransfer() {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("hardware") == "true")
         check(context.packageName == "local.learning.verification")
@@ -125,21 +180,15 @@ class TransferTest {
         val details = enrollment.readText()
         enrollment.delete()
         val root = File(context.filesDir, "library")
-        check(!root.exists() && PairDevice.load(context) == null)
+        check(PairDevice.load(context) == null)
+        val prepared = InstrumentationRegistry.getArguments().getString("prepared") == "true"
+        if (!prepared) {
+            prepareCapture()
+            media.forEach { (_, name) -> check(File(context.cacheDir, name).delete()) }
+        }
+        val id = verifyCapture()
         var keepForOfflineCheck = false
         try {
-            val id = DraftStore(context).use { drafts ->
-                val parts = listOf("photo" to "photo.png", "audio" to "audio.wav").map { (role, name) ->
-                    val file = File(drafts.staging, name)
-                    InstrumentationRegistry.getInstrumentation().context.assets.open("media/$name").use { source ->
-                        file.outputStream().use { source.copyTo(it) }
-                    }
-                    finalizePart(file, role)
-                }
-                val draft = drafts.load().copy(parts = parts, comment = "Offline synthetic capture")
-                drafts.save(draft)
-                draft.id
-            }
             val origin = installationId(context)
             val wrong = JSONObject(details).put("pin", "0".repeat(64)).toString()
             assertTrue(runCatching { PairDevice.pair(context, wrong, origin) }.isFailure)
@@ -161,7 +210,7 @@ class TransferTest {
                 val reply = JSONObject(LibraryMirror.query(context, """{"operation":"read","arguments":{"id":"$id"}}"""))
                 assertEquals(peer.libraryId, reply.getString("library_id"))
                 val capture = reply.getJSONObject("result")
-                assertEquals("Offline synthetic capture", capture.getJSONObject("metadata").getString("comment"))
+                assertEquals(reviewed, capture.getJSONObject("metadata").getString("comment"))
                 val digest = capture.getJSONArray("assets").getJSONObject(0).getString("digest")
                 val cached = File(requireNotNull(LibraryMirror.fetch(context, digest)))
                 assertArrayEquals(File(root, "assets/$digest").readBytes(), cached.readBytes())
@@ -174,6 +223,7 @@ class TransferTest {
                 assertTrue(it.pendingTransfers().isEmpty())
                 assertEquals(1, org.json.JSONArray(it.listInbox()).length())
             }
+            assertEquals(id, verifyCapture())
             keepForOfflineCheck = InstrumentationRegistry.getArguments().getString("offlineCheck") == "true"
         } finally {
             if (!keepForOfflineCheck) {

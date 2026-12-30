@@ -5,6 +5,8 @@ description: Build Android, pair on a trusted LAN, and recover failed transfers.
 status: active
 tags: [android, mac, pairing, recovery]
 sources:
+  - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
+  - repo://crates/receiver/tests/android.rs#L38-L153
   - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L245-L302
   - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L154-L234
   - repo://android/app/src/main/java/local/learning/DraftStore.kt#L134-L170
@@ -40,5 +42,23 @@ For terminal pairing instead, run `knowledge --library "$LIB" receive --pair` an
 If delivery remains pending, check permission, LAN reachability and the receiver. If only its address changed, use **Update address** with `https://IPv4:port`; don't re-pair just for an address change. If the TLS identity changed, verify the Mac before re-pairing. To revoke, stop the receiver and run `knowledge --library "$LIB" receive --revoke "$ORIGIN"` with the phone origin UUID. Forget the pairing on Android to clear its mirror without removing local captures.
 
 Test with the isolated `deviceTest` APKs, never the personal app. With an empty verification app, authorized `adb`, selected `ANDROID_SERIAL`, Local Network access and `TEST_ADDRESS` set to the Mac LAN IPv4 address, run `cargo test -p receiver --test android -- --ignored --nocapture`. It exercises lost-ack replay, mirror reads, attachment fetch and backup/restore against a disposable library.
+
+## Physical offline gate
+
+Use only an empty verification install, with owner approval for airplane mode and disposable enrollment. Keep the phone awake and unlocked. Select one device using `ANDROID_SERIAL`. In airplane mode, run:
+
+```sh
+P=local.learning.verification
+run_case() {
+  adb shell am instrument -w -e class "local.learning.TransferTest#$1" -e hardware true \
+    "$P.test/androidx.test.runner.AndroidJUnitRunner"
+}
+run_case prepareOfflineCapture
+adb shell am force-stop "$P"
+adb shell run-as "$P" rm cache/photo.png cache/audio.wav
+run_case reopenOfflineCapture
+```
+
+Require `OK (1 test)` from each invocation. Restore connectivity before pairing. For a USB-only test, run `adb reverse --no-rebind tcp:42978 tcp:42978` and proceed only if it succeeds. Run `SIRA_PREPARED_CAPTURE=1 TEST_ADDRESS=127.0.0.1 cargo test --locked -p receiver --test android -- --ignored --nocapture`. The prepared mode must reuse the recovered capture, not create another. Expect one restored Mac capture, the corrected Inbox text and matching hashes. The initial invalid-pin rejection is intentional. Remove only the tunnel you created with `adb reverse --remove tcp:42978` and uninstall both isolated test packages afterward.
 
 See the [library guide](../../docs/knowledge.md).
