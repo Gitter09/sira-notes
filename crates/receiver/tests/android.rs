@@ -141,6 +141,38 @@ fn android_delivery() -> anyhow::Result<()> {
     assert!(output.contains("OK (1 test)"), "{output}");
     // Start a fresh Android process with no receiver listening.
     drop(socket);
+    if std::env::var("SIRA_UPGRADE").as_deref() == Ok("1") {
+        let run =
+            |method: &str| -> anyhow::Result<()> {
+                let output = Command::new("adb")
+                .args(["shell", "am", "instrument", "-w", "-e", "class",
+                    &format!("app.sira.android.TransferTest#{method}"),
+                    "-e", "hardware", "true", "-e", "upgrade", "true",
+                    "-e", "upgradeNote", note["id"].as_str().unwrap(),
+                    "app.sira.android.verification.test/androidx.test.runner.AndroidJUnitRunner"])
+                .output()?;
+                let text = String::from_utf8(output.stdout)?;
+                anyhow::ensure!(
+                    output.status.success() && text.contains("OK (1 test)"),
+                    "{text}"
+                );
+                println!("{method} passed");
+                Ok(())
+            };
+        run("prepareVerificationUpgrade")?;
+        let apk = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../android/app/build/outputs/apk/deviceTest/app-deviceTest.apk"
+        );
+        anyhow::ensure!(
+            Command::new("adb")
+                .args(["install", "-r", "-t", apk])
+                .status()?
+                .success()
+        );
+        run("verifyVerificationUpgrade")?;
+        run("interruptedVerificationPairingMigration")?;
+    }
     let roam = std::env::var("SIRA_ROAM").as_deref() == Ok("1");
     let offline = Command::new("adb")
         .args([

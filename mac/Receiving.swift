@@ -1,4 +1,5 @@
 import CoreImage.CIFilterBuiltins
+import CryptoKit
 import SwiftUI
 
 struct ReceivingView: View {
@@ -103,7 +104,7 @@ struct ReceivingView: View {
             }
         }
         .padding(24)
-        .frame(width: 480)
+        .frame(width: 520)
         .task(id: requested) {
             if requested { await receiveWhileVisible() }
         }
@@ -135,9 +136,9 @@ struct ReceivingView: View {
 
     private func enrollmentCode(_ enrollment: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("On Android, open Sira → Sync → Scan Mac QR code. This code expires in five minutes. Don’t share it.")
+            Text("On Android, open Settings → Devices → Scan pairing code. Keep the whole white border in view. The code expires in five minutes. Don’t share it.")
                 .fixedSize(horizontal: false, vertical: true)
-            PairingCode(payload: enrollment).frame(maxWidth: .infinity)
+            PairingCode(payload: enrollment).id(enrollment).frame(maxWidth: .infinity)
         }
     }
 
@@ -172,29 +173,51 @@ struct ReceivingView: View {
 private struct PairingCode: View {
     let payload: String
     @ViewState private var image: CGImage?
+    @ViewState private var single = false
+    @ViewState private var progress = ""
 
     var body: some View {
-        Group {
+        VStack(spacing: 6) {
             if let image {
-                Image(decorative: image, scale: 1)
+                Image(decorative: image, scale: 2)
                     .interpolation(.none)
                     .padding(24)
                     .background(.white)
                     .accessibilityLabel("Phone pairing QR code")
-            } else {
-                Text("Could not render the pairing code. Restart receiving to try again.")
-                    .foregroundStyle(.secondary)
             }
+            Text(progress).font(.callout).monospacedDigit()
+            Button(single ? "Use rotating codes" : "Use one code for older phones") { single.toggle() }
         }
-        .task(id: payload) {
-            let filter = CIFilter.qrCodeGenerator()
-            filter.message = Data(payload.utf8)
-            filter.correctionLevel = "L"
-            if let code = filter.outputImage {
-                // Keep modules on whole points and leave a white quiet zone on every side.
-                let scale = floor(300 / code.extent.width)
+        .task(id: single) {
+            let bytes = Data(payload.utf8)
+            let encoded = bytes.base64EncodedString()
+            let digest = Data(SHA256.hash(data: bytes)).base64EncodedString()
+            let parts = (encoded.utf8.count + 199) / 200
+            let context = CIContext()
+            var frames: [CGImage] = []
+            for index in 0..<(single ? 1 : parts) {
+                let filter = CIFilter.qrCodeGenerator()
+                let chunk = encoded.dropFirst(index * 200).prefix(200)
+                filter.message = single ? bytes : Data("sira1:\(digest):\(index):\(parts):\(chunk)".utf8)
+                filter.correctionLevel = single ? "L" : "M"
+                guard let code = filter.outputImage else { break }
+                let scale = floor((single ? 840 : 640) / code.extent.width)
                 let scaled = code.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                image = CIContext().createCGImage(scaled, from: scaled.extent)
+                guard let frame = context.createCGImage(scaled, from: scaled.extent) else { break }
+                frames.append(frame)
+            }
+            guard frames.count == (single ? 1 : parts), !frames.isEmpty else {
+                image = nil
+                progress = "Could not render the code. Restart receiving."
+                return
+            }
+            while !Task.isCancelled {
+                for (index, frame) in frames.enumerated() {
+                    image = frame
+                    progress = single ? "Single code" : "Hold still · Code \(index + 1) of \(parts)"
+                    if single { return }
+                    do { try await Task.sleep(for: .milliseconds(900)) } catch { return }
+                }
             }
         }
     }

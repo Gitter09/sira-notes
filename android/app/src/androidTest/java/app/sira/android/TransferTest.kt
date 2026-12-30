@@ -1,8 +1,13 @@
 package app.sira.android
 
+import android.content.Context
+import android.util.AtomicFile
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.Signature
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -14,6 +19,26 @@ import uniffi.learning_bridge.Store
 
 class TransferTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun pairingFramesRequireOneCompleteMatchingEnrollment() {
+        val frames = PairingFrames()
+        val text = """{"token":"synthetic"}"""
+        val encoder = java.util.Base64.getEncoder()
+        val hash = encoder.encodeToString(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
+        val encoded = encoder.encodeToString(text.toByteArray())
+        val first = "sira1:$hash:0:2:${encoded.take(8)}"
+        val last = "sira1:$hash:1:2:${encoded.drop(8)}"
+        assertNull(frames.accept("sira1:$hash:0:999:x"))
+        assertNull(frames.accept(first))
+        assertNull(frames.accept(last.replace(hash, hash.reversed())))
+        assertNull(frames.accept(last))
+        assertNull(frames.accept(last))
+        assertEquals(1, frames.received)
+        assertNull(frames.accept("sira1:$hash:0:2:AAAAAAAA"))
+        assertNull(frames.accept(last))
+        assertEquals(text, frames.accept(first))
+        assertEquals(text, frames.accept(text))
+    }
 
     @Test fun enrollmentPreviewRejectsLinksAndIncompleteCodes() {
         val code = JSONObject().put("endpoint", "https://192.0.2.1:443")
@@ -142,6 +167,138 @@ class TransferTest {
             assertEquals(if (mode == "allowed") Refresh.UPDATED else Refresh.DENIED, outcome.refresh)
             assertEquals(snapshot, LibraryMirror.query(context, query))
         }
+    }
+
+    private val upgradeState get() = AtomicFile(File(context.noBackupFilesDir, "verification-upgrade.json"))
+
+    private fun requireUpgradeVerification() {
+        val args = InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("hardware") == "true" && args.getString("upgrade") == "true")
+        check(context.packageName == "app.sira.android.verification")
+    }
+
+    private fun AtomicFile.writeFixture(bytes: ByteArray) {
+        val output = startWrite()
+        try {
+            output.write(bytes)
+            finishWrite(output)
+        } catch (error: IOException) {
+            failWrite(output)
+            throw error
+        }
+        check(readFully().contentEquals(bytes)) { "Fixture write did not commit" }
+    }
+
+    private fun apkDigest(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        File(context.applicationInfo.sourceDir).inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count == -1) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP)
+    }
+
+    private fun usableKeyFingerprint(peer: Peer): String {
+        val store = transferKeyStore()
+        val certificate = requireNotNull(store.getCertificate(peer.alias)) { "Pairing certificate is missing" }
+        val key = requireNotNull(store.getKey(peer.alias, null) as? PrivateKey) { "Pairing key is missing" }
+        val challenge = "Sira verification pairing continuity".toByteArray()
+        val signature = Signature.getInstance("SHA256withECDSA").apply {
+            initSign(key)
+            update(challenge)
+        }.sign()
+        assertTrue("Pairing key must still sign for its certificate", Signature.getInstance("SHA256withECDSA").apply {
+            initVerify(certificate.publicKey)
+            update(challenge)
+        }.verify(signature))
+        return android.util.Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(certificate.publicKey.encoded), android.util.Base64.NO_WRAP,
+        )
+    }
+
+    @Test fun prepareVerificationUpgrade() {
+        requireUpgradeVerification()
+        check(!upgradeState.baseFile.exists()) { "Use a fresh disposable verification install" }
+        val note = requireNotNull(InstrumentationRegistry.getArguments().getString("upgradeNote"))
+        val peer = requireNotNull(PairDevice.load(context)) { "Pair and refresh the verification app first" }
+        check(peer.certificate != null) { "Use a certificate-backed verification pairing" }
+        val page = runBlocking { LibraryMirror.read(context, peer, note, null, 0) }
+        val anchor = page.passages.first().anchor
+        val fingerprint = usableKeyFingerprint(peer)
+        val draftId = DraftStore(context).use { drafts ->
+            val draft = drafts.load()
+            assertEquals(newer, draft.comment)
+            draft.id
+        }
+        ReadingHistory(context, peer).apply {
+            remember(note, page.revision, 0, anchor, 7)
+        }
+        // Flush ReadingHistory's asynchronous preference writes before the package is replaced.
+        check(context.getSharedPreferences("reading", Context.MODE_PRIVATE).edit().commit())
+        upgradeState.writeFixture(JSONObject()
+            .put("apk", apkDigest()).put("library", peer.libraryId).put("key", fingerprint)
+            .put("draft", draftId).put("note", note).put("revision", page.revision).put("anchor", anchor)
+            .toString().toByteArray())
+    }
+
+    private fun assertUpgradeStores(expected: JSONObject, peer: Peer) {
+        assertTrue("Paired library changed", expected.getString("library") == peer.libraryId)
+        assertTrue("Pairing key changed", expected.getString("key") == usableKeyFingerprint(peer))
+        val note = expected.getString("note")
+        val revision = expected.getString("revision")
+        val anchor = expected.getString("anchor")
+        val page = runBlocking { LibraryMirror.read(context, peer, note, revision, 0) }
+        assertEquals(revision, page.revision)
+        assertEquals(anchor, page.passages.first().anchor)
+        ReadingHistory(context, peer).apply {
+            assertEquals(revision to 0, resume(note))
+            assertEquals(anchor to 7, position(note, revision, 0))
+        }
+        DraftStore(context).use { drafts ->
+            val draft = drafts.load()
+            assertTrue("Synthetic draft was lost or changed",
+                expected.getString("draft") == draft.id && newer == draft.comment)
+        }
+    }
+
+    @Test fun verifyVerificationUpgrade() {
+        requireUpgradeVerification()
+        val expected = JSONObject(upgradeState.readFully().toString(Charsets.UTF_8))
+        assertTrue("Install a different verification APK with adb install -r first",
+            expected.getString("apk") != apkDigest())
+        val peer = requireNotNull(PairDevice.load(context))
+        assertTrue("Receiver certificate is missing", peer.certificate != null)
+        assertUpgradeStores(expected, peer)
+    }
+
+    @Test fun interruptedVerificationPairingMigration() {
+        requireUpgradeVerification()
+        val expected = JSONObject(upgradeState.readFully().toString(Charsets.UTF_8))
+        val current = requireNotNull(PairDevice.load(context))
+        check(current.certificate != null) { "A current verification pairing is required" }
+        assertUpgradeStores(expected, current)
+        val file = AtomicFile(File(context.noBackupFilesDir, "transfer-peer.json"))
+        val currentBytes = file.readFully()
+        val legacy = JSONObject(currentBytes.toString(Charsets.UTF_8)).apply { remove("certificate") }
+        try {
+            file.writeFixture(legacy.toString().toByteArray())
+            // Stage the replacement but close it without either publishing it or rolling it back.
+            file.startWrite().use {
+                it.write(currentBytes)
+                it.fd.sync()
+            }
+            val recovered = requireNotNull(PairDevice.load(context))
+            assertTrue("The committed legacy peer must survive an unpublished replacement",
+                recovered == current.copy(certificate = null))
+            assertUpgradeStores(expected, recovered)
+        } finally {
+            file.writeFixture(currentBytes)
+        }
+        assertTrue("Current verification peer was not restored", PairDevice.load(context) == current)
     }
 
     private val media = listOf("photo" to "photo.png", "audio" to "audio.wav")

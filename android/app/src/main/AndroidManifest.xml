@@ -20,8 +20,11 @@
         android:theme="@style/Theme.Sira">
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            tools:node="remove" />
+        <activity
+            android:name=".PairingScannerActivity"
             android:exported="false"
-            tools:remove="android:screenOrientation" />
+            android:theme="@style/zxing_CaptureTheme" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
