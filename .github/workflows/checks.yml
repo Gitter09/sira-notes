@@ -75,7 +75,7 @@ jobs:
       - name: Select JDK 21 and install native targets
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          sdkmanager 'platforms;android-36' 'ndk;27.2.12479018'
+          sdkmanager 'platforms;android-37.1' 'ndk;27.2.12479018'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           rustup target add aarch64-linux-android x86_64-linux-android
           cargo install cargo-ndk --locked

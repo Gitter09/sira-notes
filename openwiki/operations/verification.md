@@ -22,6 +22,10 @@ sources:
   - repo://mac/App.swift#L329-L365
   - repo://mac/Checks.swift#L9-L24
   - repo://scripts/test-commits.sh#L1-L24
+  - repo://.github/workflows/checks.yml#L64-L91
+  - repo://android/app/build.gradle.kts#L1-L49
+  - repo://android/gradle/libs.versions.toml#L1-L6
+  - repo://android/gradle/wrapper/gradle-wrapper.properties#L3-L3
   - repo://docs/superpowers/specs/2026-12-29-public-repository-design.md#L3-L7
 ---
 
@@ -82,6 +86,12 @@ SIRA_HOME="$WORKSPACE" "$SIRA" --exercise-workspace &&
 The self-test runs checks on scratch data, including phase-specific settings, retrieval and synthetic Inbox processing. The exercise checks native window and pane actions, including splits and mixed Inbox/editor tabs; the second launch verifies persisted workspace state. The exercise requires an empty, private temporary directory, which is no longer empty when the restore check starts. Never use a real library for either check.
 
 For manual verification, start a [disposable workspace](../quickstart.md#try-the-native-mac-workspace). Check Inbox splitting, keyboard focus and pane-level close, then move and reopen a split tab. For end-to-end pairing, use a physical phone and explicitly approve uploads on the Mac; inspect a real capture in Inbox. Neither the built-in checks nor the [earlier Wi-Fi harness](../project/status-and-evidence.md#what-has-run) verifies that Phase 3 phone-to-Inbox path.
+
+## Android build and instrumentation
+
+Use JDK 21 and install `platforms;android-37.1` and `ndk;27.2.12479018` with `sdkmanager`. The Gradle 9.9.4 wrapper runs AGP 9.5.3 with built-in Kotlin and the Kotlin 2.5.0 Compose compiler plugin. Compose 1.13.1 requires compile SDK 37.1; target SDK 36 and minimum SDK 26 are unchanged.
+
+For a configuration-only check without generating bindings, compiling or connecting a device, run `./android/gradlew -p android :app:tasks --all` from the repository root. Look for `assembleDeviceTest`, `assembleDeviceTestAndroidTest` and `connectedDeviceTestAndroidTest`. To build the APKs, first run `./scripts/build-android.sh` to generate the Kotlin bindings and native libraries. CI assembles both verification APKs and runs instrumentation on an API 35 emulator. Instrumentation targets `local.learning.verification`, never the personal app.
 
 ## Commit policy
 

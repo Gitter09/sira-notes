@@ -75,6 +75,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 ## Building and maintaining the project
 
+**Upgrade the Android toolchain together.** A new Compose BOM can raise the compile SDK requirement without changing the runtime floor. AGP 9 also changes the Kotlin plugin and source-set configuration. Check the Gradle wrapper, SDK provisioning, generated binding inputs and isolated test tasks together. [Android checks](operations/verification.md#android-build-and-instrumentation)
+
 **The deployment target is not the host OS.** Linking a macOS 27 Homebrew dylib into a macOS 14 target warned even on a newer Mac. Vendoring OpenSSL removes the runtime dependency. After the [native build](operations/verification.md#native-mac-checks), inspect the executable, not the developer's installed OpenSSL:
 
 ```sh

@@ -65,3 +65,7 @@ Recorded the [in-app QR flow](operations/devices.md) and [physical approval and 
 ## 2026-12-30 — Bundled SQLite upgrade checks
 
 Added [recovery verification guidance](operations/recovery.md#verifying-a-bundled-sqlite-upgrade) for upgrades that change the bundled SQLite build.
+
+## 2026-12-30 — Android build requirements
+
+Documented [SDK 37 setup and the device-free Gradle configuration check](operations/verification.md#android-build-and-instrumentation), and linked the setup from the device guide.
