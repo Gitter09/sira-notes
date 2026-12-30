@@ -561,7 +561,10 @@ fn previous_schema_reindexes_offline_and_preserves_pending_originals() {
         1
     );
     let local = Library::open(&queue).unwrap();
-    assert_eq!(local.pending_transfers().unwrap(), vec![media.id]);
+    assert_eq!(
+        local.pending_transfers(0, None).unwrap().ids,
+        vec![media.id]
+    );
     assert_eq!(
         fs::read(queue.join("assets").join(&media.assets[0].digest)).unwrap(),
         fs::read(fixtures.join("photo.png")).unwrap()

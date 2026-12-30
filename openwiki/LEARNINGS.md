@@ -55,6 +55,8 @@ SQLite's `json_set` can embed an object inside `json_array` where a mirror row r
 
 **A timeout is not proof that the receiver is down.** Android 17 denied LAN access while USB forwarding still worked. Check permission on the actual package, then route, listener and pairing. Test Wi-Fi without a reverse tunnel. Do not bypass pin validation. A fresh hotspot connection is not a roaming test. [Devices](operations/devices.md)
 
+**An empty route does not mean unrestricted content.** Restore deliberately clears routing. A quoted thought still names its original library. Test the atomic claim after restore, not just manual assignment: reject a different library, then replay to the original and verify a single receipt. [Recovery cases](../crates/kernel/tests/recovery.rs)
+
 **A missing acknowledgment is not a missing commit.** Drop the reply after the receiver commits. The phone should retry; the Mac should have one capture, not two. Confirm receipt identity and restore both assets. Keep “saved locally” distinct from “delivered.” [Delivery architecture](architecture/sync.md)
 
 **A clean runner has no local build products.** The adapter host test launches `target/debug/knowledge`; build the CLI on macOS before running the Node suite. Provision Android command-line tools before using `sdkmanager` rather than relying on the runner image’s PATH. See [verification](operations/verification.md).

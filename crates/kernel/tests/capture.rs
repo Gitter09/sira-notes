@@ -40,7 +40,7 @@ fn media_and_pending_work_survive_restart_without_the_original_paths() {
         Err(Error::Conflict(_))
     ));
     assert_eq!(
-        lib.pending_transfers().unwrap(),
+        lib.pending_transfers(0, None).unwrap().ids,
         std::slice::from_ref(&manifest.id)
     );
     let inbox = lib.list_inbox().unwrap();
@@ -94,7 +94,7 @@ fn interrupted_save_never_publishes_a_partial_capture() {
     drop(lib);
     let mut lib = Library::open(&root).unwrap();
     assert!(lib.list_inbox().unwrap().is_empty());
-    assert!(lib.pending_transfers().unwrap().is_empty());
+    assert!(lib.pending_transfers(0, None).unwrap().ids.is_empty());
     assert!(matches!(
         lib.read_capture(&manifest.id),
         Err(Error::NotFound(_))
@@ -109,7 +109,7 @@ fn interrupted_save_never_publishes_a_partial_capture() {
     }
     db.execute_batch("DROP TRIGGER interrupt_save").unwrap();
     lib.save_capture(&manifest, &paths, "save").unwrap();
-    assert_eq!(lib.pending_transfers().unwrap(), [manifest.id]);
+    assert_eq!(lib.pending_transfers(0, None).unwrap().ids, [manifest.id]);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn concurrent_filing_has_one_winner_and_replays_before_version_check() {
         manifest.digest().unwrap()
     );
     assert_eq!(
-        lib.pending_transfers().unwrap(),
+        lib.pending_transfers(0, None).unwrap().ids,
         std::slice::from_ref(&manifest.id)
     );
     let db = Connection::open(root.join("library.sqlite3")).unwrap();
@@ -202,7 +202,7 @@ fn only_matching_assigned_receipt_delivers_and_replay_does_not_refile() {
     assert_eq!(receipt.manifest_digest, manifest.digest().unwrap());
     assert_eq!(receipt.destination_library, desktop.id().unwrap());
     assert_eq!(receipt.committed_sequence, 1);
-    assert!(desktop.pending_transfers().unwrap().is_empty());
+    assert!(desktop.pending_transfers(0, None).unwrap().ids.is_empty());
     assert!(phone.record_receipt(&receipt).is_err());
     phone
         .assign_destination(&manifest.id, &receipt.destination_library)
@@ -232,12 +232,12 @@ fn only_matching_assigned_receipt_delivers_and_replay_does_not_refile() {
         assert!(phone.record_receipt(&bad).is_err());
     }
     assert_eq!(
-        phone.pending_transfers().unwrap(),
+        phone.pending_transfers(0, None).unwrap().ids,
         std::slice::from_ref(&manifest.id)
     );
     phone.record_receipt(&receipt).unwrap();
     phone.record_receipt(&receipt).unwrap();
-    assert!(phone.pending_transfers().unwrap().is_empty());
+    assert!(phone.pending_transfers(0, None).unwrap().ids.is_empty());
     let wrong_sequence = kernel::Receipt {
         committed_sequence: receipt.committed_sequence + 1,
         ..receipt.clone()

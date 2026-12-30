@@ -82,6 +82,13 @@ pub struct HistoryRow {
 }
 
 #[derive(uniffi::Record)]
+pub struct PendingPage {
+    pub ids: Vec<String>,
+    pub next: Option<i64>,
+    pub through: i64,
+}
+
+#[derive(uniffi::Record)]
 pub struct HistoryPage {
     pub rows: Vec<HistoryRow>,
     pub next: Option<i64>,
@@ -280,8 +287,13 @@ impl Store {
             .collect())
     }
 
-    pub fn pending_transfers(&self) -> Result<Vec<String>> {
-        Ok(self.lock()?.pending_transfers()?)
+    pub fn pending_transfers(&self, after: i64, through: Option<i64>) -> Result<PendingPage> {
+        let page = self.lock()?.pending_transfers(after, through)?;
+        Ok(PendingPage {
+            ids: page.ids,
+            next: page.next,
+            through: page.through,
+        })
     }
 
     pub fn record_receipt(&self, receipt_json: String) -> Result<()> {

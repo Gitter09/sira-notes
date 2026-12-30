@@ -91,9 +91,14 @@ Files: `crates/kernel/tests/recall.rs`, `crates/kernel/src/mirror.rs`, `crates/a
 
 ## 6. Release review and rollback
 
-- [ ] Repeat the journey on physical Android and native Mac. Exercise denied LAN permission, prolonged background work, network switch, receiver restart, wrong pin, interrupted media, low storage and replacement pairing. Record OS, build, transport, fixture size, observed outcomes and untested cases separately.
-- [ ] Compare search, cold open, scroll and sync measurements with phase 0 on the same fixtures. Inspect large backlogs for unbounded reads. Resolve regressions before release. Do not infer background recovery from a fresh hotspot connection.
-- [ ] For every persisted-format change, test a prior fixture, interrupted upgrade, reopen, replay and backup/restore. Roll back UI independently only against compatible stores. Otherwise stop writes, preserve originals/outbox, use a compatible build or verified staged restore; never downgrade a live database in place. Disable read grants to stop new reads, not to claim remote erasure.
+[Physical and host evidence, including limits](../../../openwiki/project/status-and-evidence.md#android-release-review). Native Mac checks ran separately from the physical receiver harness. Phase 0 supplied host sync baselines only; the first phone UI measurements establish a baseline rather than a comparison.
+
+- [x] Exercise physical Android delivery, denied LAN permission, background retry, network switch, wrong pin and replacement pairing. Run native Mac restoration separately. Exercise receiver restart, interrupted media and low storage with host fault tests.
+- [x] Compare host sync against Phase 0, establish the first phone search, cold open and scroll measurements, and bound Android backlog reads. No comparable Phase 0 phone timings exist.
+- [x] Test prior schema fixtures, interrupted migration, reopen, replay and backup/restore, including quoted thoughts.
+- [ ] Before release, repeat the complete phone journey through native Mac consent and review, and upgrade a populated prior APK with drafts, pairing and reading preferences. Verify interrupted pairing migration as well as database recovery.
+
+Roll back UI independently only against compatible stores. Otherwise stop writes, preserve originals/outbox, use a compatible build or verified staged restore; never downgrade a live database in place. Disable read grants to stop new reads, not to claim remote erasure.
 
 ## Check recipes
 

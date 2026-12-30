@@ -2,7 +2,9 @@ mod common;
 
 use std::{fs, path::Path, sync::Barrier, thread};
 
-use kernel::{CaptureManifest, Error, Library};
+use kernel::{CaptureManifest, Error, Library, Mirror, MirrorFeed};
+use rusqlite::Connection;
+use serde_json::json;
 use tempfile::tempdir;
 
 const MEDIA: [&[u8]; 2] = [
@@ -249,6 +251,160 @@ fn restore_clears_routing_but_preserves_historical_receipts() {
         (manifest.origin_device, manifest.id, id, digest, 1)
     );
     drop(copy);
+}
+
+#[test]
+fn restored_quoted_thought_replays_only_to_its_original_library() {
+    let dir = tempdir().unwrap();
+    let desktop_root = dir.path().join("desktop");
+    let mut desktop = Library::init(&desktop_root).unwrap();
+    let destination = desktop.id().unwrap();
+    let other = Library::init(dir.path().join("other"))
+        .unwrap()
+        .id()
+        .unwrap();
+    let mut queue = Library::init(dir.path().join("queue")).unwrap();
+    let mut mirror = Mirror::open(&dir.path().join("mirror"), &destination).unwrap();
+    let note = desktop
+        .operate(
+            "create",
+            json!({"client_id":"desktop","request_id":"note","kind":"note","title":"DNS","text":"old address"}),
+        )
+        .unwrap();
+    let note_id = note["id"].as_str().unwrap();
+    let delta = MirrorFeed::default()
+        .delta(&desktop, &mirror.inventory().unwrap())
+        .unwrap();
+    mirror.apply(&delta).unwrap();
+    let page = mirror.read_page(note_id, None, 0).unwrap();
+    let thought = CaptureManifest::parse(
+        &json!({
+            "payload_version": 1,
+            "id": "01950000-0000-7000-8000-000000000011",
+            "origin_device": queue.id().unwrap(),
+            "captured_at": "2026-12-30T00:00:00Z",
+            "assets": [],
+            "metadata": {
+                "comment": "Check TTL",
+                "passage": {
+                    "library_id": destination,
+                    "object_id": note_id,
+                    "revision_id": page.revision,
+                    "anchor": page.passages[0].anchor,
+                    "quote": "old address",
+                    "locator": "Paragraph 1"
+                }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    queue.save_capture(&thought, &[], "thought").unwrap();
+    queue.assign_destination(&thought.id, &destination).unwrap();
+
+    let snapshot = dir.path().join("snapshot");
+    queue.backup(&snapshot).unwrap();
+    assert!(
+        queue
+            .claim_transfer(&thought.id, &destination, false)
+            .unwrap()
+    );
+    let receipt = desktop.import_capture(&thought, &[]).unwrap();
+    drop(desktop); // The acknowledgment never reached the queue.
+
+    let restored_root = dir.path().join("restored");
+    let mut restored = Library::restore(&snapshot, &restored_root).unwrap();
+    assert_eq!(
+        restored.pending_transfers(0, None).unwrap().ids,
+        [thought.id.as_str()]
+    );
+    // Restore clears routing. The passage itself still restricts both claim paths.
+    assert!(!restored.claim_transfer(&thought.id, &other, true).unwrap());
+    assert!(matches!(
+        restored.assign_destination(&thought.id, &other),
+        Err(Error::Conflict(_))
+    ));
+    assert!(!restored.claim_transfer(&thought.id, &other, false).unwrap());
+    assert!(
+        restored
+            .claim_transfer(&thought.id, &destination, false)
+            .unwrap()
+    );
+    let retry = restored.read_capture(&thought.id).unwrap();
+    assert_eq!(retry.metadata["passage"], thought.metadata["passage"]);
+    assert_eq!(retry.digest().unwrap(), thought.digest().unwrap());
+
+    let mut desktop = Library::open(&desktop_root).unwrap();
+    let replay = desktop.import_capture(&retry, &[]).unwrap();
+    assert_eq!(replay, receipt);
+    restored.record_receipt(&replay).unwrap();
+    assert_eq!(restored.transfer_state(&thought.id).unwrap(), "delivered");
+    let inbox = desktop.inbox_page(false, 0).unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(
+        inbox[0].passage.as_deref(),
+        Some("old address\nDNS · Revision 1 · Paragraph 1")
+    );
+}
+
+#[test]
+fn interrupted_v4_upgrade_preserves_the_pending_original_for_retry() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("library");
+    let mut library = Library::init(&root).unwrap();
+    let manifest = media();
+    save(&mut library, &root, &manifest);
+    let digest = manifest.digest().unwrap();
+    drop(library);
+
+    let path = root.join("library.sqlite3");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "ALTER TABLE outbox DROP COLUMN frozen;
+         PRAGMA user_version = 4;
+         ALTER TABLE outbox ADD COLUMN frozen INTEGER NOT NULL DEFAULT 0;",
+    )
+    .unwrap();
+    drop(db);
+
+    assert!(matches!(
+        Library::open(&root),
+        Err(Error::Sql(error)) if error.to_string().contains("duplicate column name: frozen")
+    ));
+    let db = Connection::open(&path).unwrap();
+    let version: i64 = db
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 4);
+    let pending: (String, String, i64) = db
+        .query_row(
+            "SELECT q.state, c.manifest_digest, q.frozen
+             FROM outbox q JOIN captures c ON c.id = q.capture_id WHERE q.capture_id = ?1",
+            [&manifest.id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(pending, ("pending".into(), digest.clone(), 0));
+    check_media(&root, &manifest);
+    db.execute_batch("ALTER TABLE outbox DROP COLUMN frozen;")
+        .unwrap();
+    drop(db);
+
+    drop(Library::open(&root).unwrap());
+    let library = Library::open_read_only(&root).unwrap();
+    assert_eq!(
+        library.pending_transfers(0, None).unwrap().ids,
+        [manifest.id.as_str()]
+    );
+    assert_eq!(
+        library
+            .read_capture(&manifest.id)
+            .unwrap()
+            .digest()
+            .unwrap(),
+        digest
+    );
+    check_media(&root, &manifest);
 }
 
 #[test]

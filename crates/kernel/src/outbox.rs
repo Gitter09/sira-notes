@@ -13,6 +13,12 @@ use crate::{
     knowledge::index_search,
 };
 
+pub struct PendingPage {
+    pub ids: Vec<String>,
+    pub next: Option<i64>,
+    pub through: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveResult {
     pub id: String,
@@ -229,6 +235,7 @@ impl Library {
             "UPDATE outbox SET frozen=1, destination_library=?2, attempts=attempts+1,
              next_attempt=datetime('now','+15 minutes'), error_code='sending'
              WHERE state='pending' AND capture_id=?1 AND (destination_library IS NULL OR destination_library=?2)
+             AND NOT EXISTS (SELECT 1 FROM captures WHERE id=?1 AND json_extract(metadata,'$.passage.library_id')<>?2)
              AND (?3 OR error_code IS NULL OR (error_code='sending' AND next_attempt<=datetime('now')))",
             params![id,destination,manual])? == 1)
     }
@@ -401,13 +408,37 @@ impl Library {
         Ok(())
     }
 
-    pub fn pending_transfers(&self) -> Result<Vec<String>> {
+    pub fn pending_transfers(&self, after: i64, through: Option<i64>) -> Result<PendingPage> {
+        let through = match through {
+            Some(seq) => seq,
+            None => self
+                .conn
+                .query_row("SELECT seq FROM library", [], |r| r.get(0))?,
+        };
         let mut stmt = self.conn.prepare(
-            "SELECT q.capture_id FROM outbox q JOIN objects o ON o.id = q.capture_id
-             WHERE q.state = 'pending' ORDER BY o.created_sequence",
+            "SELECT q.capture_id, o.created_sequence FROM outbox q JOIN objects o ON o.id = q.capture_id
+             WHERE q.state = 'pending' AND o.created_sequence > ?1 AND o.created_sequence <= ?2
+             ORDER BY o.created_sequence LIMIT 51",
         )?;
-        let rows = stmt.query_map([], |row| row.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut rows = stmt.query(params![after, through])?;
+        let mut ids = Vec::new();
+        let mut last = after;
+        while let Some(row) = rows.next()? {
+            if ids.len() == 50 {
+                return Ok(PendingPage {
+                    ids,
+                    next: Some(last),
+                    through,
+                });
+            }
+            ids.push(row.get(0)?);
+            last = row.get(1)?;
+        }
+        Ok(PendingPage {
+            ids,
+            next: None,
+            through,
+        })
     }
 
     pub fn assign_destination(&mut self, id: &str, destination: &str) -> Result<()> {

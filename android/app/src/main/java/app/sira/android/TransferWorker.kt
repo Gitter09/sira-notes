@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
+import uniffi.learning_bridge.BridgeException
 import uniffi.learning_bridge.Store
 
 internal enum class Delivery { COMPLETE, ATTENTION, RETRY, IDENTITY, CHANGED, UNPAIRED }
@@ -126,12 +127,22 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
         ): SyncOutcome {
             var count = 0
             var delivery = Delivery.COMPLETE
-            for (id in store.pendingTransfers()) {
+            val pages = generateSequence(store.pendingTransfers(0L, null)) { page ->
+                page.next?.let { store.pendingTransfers(it, page.through) }
+            }
+            for (id in pages.flatMap { it.ids }) {
                 currentCoroutineContext().ensureActive()
                 if (current() != peer) return SyncOutcome(Delivery.CHANGED, count)
                 // Only one drain can own a claim; a persisted sending flag is from an interrupted run.
                 if (store.transferState(id) == "sending") store.finishAttempt(id, null)
-                if (manual) store.assignDestination(id, peer.libraryId)
+                if (manual) {
+                    try {
+                        store.assignDestination(id, peer.libraryId)
+                    } catch (_: BridgeException.Conflict) {
+                        delivery = Delivery.ATTENTION
+                        continue
+                    }
+                }
                 if (!store.claimTransfer(id, peer.libraryId, manual)) {
                     delivery = Delivery.ATTENTION
                     continue

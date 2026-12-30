@@ -141,7 +141,7 @@ fn android_delivery() -> anyhow::Result<()> {
     assert!(output.contains("OK (1 test)"), "{output}");
     // Start a fresh Android process with no receiver listening.
     drop(socket);
-    drop(server);
+    let roam = std::env::var("SIRA_ROAM").as_deref() == Ok("1");
     let offline = Command::new("adb")
         .args([
             "shell",
@@ -151,6 +151,9 @@ fn android_delivery() -> anyhow::Result<()> {
             "-e",
             "class",
             "app.sira.android.NavigationTest#offlineLibraryAfterTransfer",
+            "-e",
+            "roam",
+            if roam { "true" } else { "false" },
             "-e",
             "offlineCheck",
             "true",
@@ -185,5 +188,116 @@ fn android_delivery() -> anyhow::Result<()> {
         "one inbox item after replay and restore; {requests} HTTP responses in {:?}",
         start.elapsed()
     );
+    if roam {
+        println!(
+            "Switch to a second trusted LAN and enter the new Mac IPv4 after a background retry:"
+        );
+        let mut address = String::new();
+        std::io::stdin().read_line(&mut address)?;
+        let address: std::net::Ipv4Addr = address.trim().parse()?;
+        anyhow::ensure!(address.is_private() && address.to_string() != ip);
+        let socket = TcpListener::bind((address, port))?;
+        socket.set_nonblocking(true)?;
+        let endpoint = format!("https://{address}:{port}");
+        run_stage(
+            &socket,
+            &mut server,
+            "resumeAfterNetworkSwitch",
+            "resumeEndpoint",
+            &endpoint,
+        )?;
+        let items = library.list_inbox()?;
+        assert_eq!(items.len(), 2);
+        let thought = items.iter().find(|c| c.id != item.id).unwrap();
+        assert_eq!(
+            thought.metadata["comment"],
+            "Compare this with the resolver log."
+        );
+        assert!(thought.metadata["passage"].is_object());
+        let backup = root.path().join("after-roam");
+        library.backup(&backup)?;
+        let recovered = Library::restore(backup, root.path().join("restored-thought"))?;
+        assert_eq!(
+            recovered.read_capture(&thought.id)?.digest()?,
+            thought.digest()?
+        );
+
+        let path = root.path().join("replacement");
+        let other = Library::init(&path)?;
+        let mut replacement = Receiver::new(&path, Identity::generate()?, None, true)?;
+        let enrollment = replacement.enrollment(&endpoint).unwrap();
+        let mut pipe = Command::new("adb")
+            .args([
+                "shell",
+                "-T",
+                "run-as",
+                "app.sira.android.verification",
+                "sh",
+                "-c",
+                "'cat > enrollment'",
+            ])
+            .stdin(Stdio::piped())
+            .spawn()?;
+        pipe.stdin
+            .take()
+            .unwrap()
+            .write_all(enrollment.as_bytes())?;
+        assert!(pipe.wait()?.success());
+        run_stage(
+            &socket,
+            &mut replacement,
+            "replaceVerificationPairing",
+            "replace",
+            "true",
+        )?;
+        assert!(other.list_inbox()?.is_empty());
+    }
+    Ok(())
+}
+
+fn run_stage(
+    socket: &TcpListener,
+    server: &mut Receiver,
+    method: &str,
+    key: &str,
+    value: &str,
+) -> anyhow::Result<()> {
+    let mut child = Command::new("adb")
+        .args([
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-e",
+            "class",
+            &format!("app.sira.android.TransferTest#{method}"),
+            "-e",
+            key,
+            value,
+            "app.sira.android.verification.test/androidx.test.runner.AndroidJUnitRunner",
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let start = Instant::now();
+    while child.try_wait()?.is_none() {
+        if start.elapsed() > Duration::from_secs(320) {
+            child.kill()?;
+            child.wait()?;
+            anyhow::bail!("{method} timed out")
+        }
+        match socket.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false)?;
+                server.handle(stream, |_, _| true)?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let output = String::from_utf8(child.wait_with_output()?.stdout)?;
+    anyhow::ensure!(output.contains("OK (1 test)"), "{output}");
+    println!("{method} passed");
     Ok(())
 }
