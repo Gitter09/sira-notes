@@ -51,6 +51,7 @@
         <receiver
             android:name=".CaptureWidget"
             android:exported="false"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/capture_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

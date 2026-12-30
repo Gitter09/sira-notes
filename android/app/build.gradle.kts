@@ -4,14 +4,14 @@ plugins {
 }
 
 android {
-    namespace = "local.learning"
+    namespace = "app.sira.android"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "local.learning"
+        applicationId = "app.sira.android"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
