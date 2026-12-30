@@ -48,6 +48,10 @@ npm --prefix adapters test
 
 The concurrent edit case expects one conflict. The storage case sets a page limit on a temporary database, reopens the old mirror and retries. Neither requires filling your disk or interrupting a real transfer. For direct Wi-Fi, follow the [device runbook](devices.md); ordinary Rust tests skip that hardware case.
 
+The ignored receiver Android test seeds a DNS note, pairs the empty verification package, then stops the listener before a second instrumentation run. Keep the phone awake and unlocked through both runs. Check offline search for “old address”, the matching passage rather than its parent title, the expanded preview, return from Capture, recreation and a no-match query. Use only a disposable verification install: the test removes its pairing and phone library. If interrupted between runs, remove only the test packages before retrying.
+
+TalkBack testing is deferred for Android Phase 1. Widget placement is outside the current verification pass. No notification currently opens a delivered capture; Inbox status is not proof of delivery-alert routing.
+
 ## Native consent and review
 
 Run `cargo test --locked -p receiver --lib --test mirror` and the [isolated transfer check](devices.md). With a separate physical verification phone, save a synthetic photo and audio capture while the Mac is off. Pair through the Mac Devices sheet. Verify uploads work while reads are denied, then match the fingerprint, allow reads, sync and open an attachment. End access: a new download must be denied, and cached text must still open. Restart receiving and check access stays off.

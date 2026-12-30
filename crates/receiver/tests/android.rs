@@ -13,7 +13,14 @@ use std::{
 fn android_delivery() -> anyhow::Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("mac");
-    let library = Library::init(&path)?;
+    let mut library = Library::init(&path)?;
+    library.operate(
+        "create",
+        serde_json::json!({
+            "client_id": "android-test", "request_id": "dns-note", "kind": "note",
+            "title": "DNS cache lifetime", "text": "The old address remains cached until the TTL expires."
+        }),
+    )?;
     let mut server = Receiver::new(&path, Identity::generate()?, None, true)?;
     let ip = std::env::var("TEST_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
     let port = 42978;
@@ -49,6 +56,9 @@ fn android_delivery() -> anyhow::Result<()> {
             "local.learning.TransferTest#pairedTransfer",
             "-e",
             "hardware",
+            "true",
+            "-e",
+            "offlineCheck",
             "true",
             "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
         ])
@@ -90,6 +100,29 @@ fn android_delivery() -> anyhow::Result<()> {
     }
     let output = String::from_utf8(child.wait_with_output()?.stdout)?;
     assert!(output.contains("OK (1 test)"), "{output}");
+    // Start a fresh Android process with no receiver listening.
+    drop(socket);
+    drop(server);
+    let offline = Command::new("adb")
+        .args([
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-e",
+            "class",
+            "local.learning.NavigationTest#offlineLibraryAfterTransfer",
+            "-e",
+            "offlineCheck",
+            "true",
+            "local.learning.verification.test/androidx.test.runner.AndroidJUnitRunner",
+        ])
+        .output()?;
+    let output = String::from_utf8(offline.stdout)?;
+    assert!(
+        offline.status.success() && output.contains("OK (1 test)"),
+        "{output}"
+    );
     let items = library.list_inbox()?;
     assert_eq!(items.len(), 1);
     let item = &items[0];
