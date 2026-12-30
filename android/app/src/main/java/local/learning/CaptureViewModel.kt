@@ -21,13 +21,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.learning_bridge.BridgeException
+import uniffi.learning_bridge.HistoryFilter
 
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
     var draft: Draft? by mutableStateOf(null)
         private set
     var recent: Reading? by mutableStateOf(null)
         private set
-    var items: List<Item> by mutableStateOf(emptyList())
+    internal var history: HistoryPage? by mutableStateOf(null)
+        private set
+    var historyError: String? by mutableStateOf(null)
+        private set
+    var retrying by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
         private set
@@ -234,9 +239,46 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun refresh(library: DraftStore) {
-        val (inbox, reading) = withContext(Dispatchers.IO) { library.inbox() to library.recent() }
-        items = inbox
-        recent = reading
+        TransferWorker.invalidate()
+        recent = withContext(Dispatchers.IO) { library.recent() }
+    }
+
+    private var historyJob: Job? = null
+
+    fun loadHistory(filter: HistoryFilter, before: Long?, captureId: String?) {
+        historyJob?.cancel()
+        historyError = null
+        history = null
+        historyJob = viewModelScope.launch {
+            try {
+                history = serial.withLock {
+                    val library = checkNotNull(store)
+                    withContext(Dispatchers.IO) {
+                        LibraryMirror.history(getApplication(), library, filter, before, captureId)
+                    }
+                }
+                if (history?.reviewUnavailable == true) historyError = "Mac review unavailable. Sync to refresh."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                historyError = "Couldn't load Inbox. Your captures are still on this phone."
+            }
+        }
+    }
+
+    fun retryDelivery() {
+        if (retrying) return
+        retrying = true
+        viewModelScope.launch {
+            try {
+                attempt("Couldn't retry delivery. Check Devices and try again.") {
+                    notice = TransferWorker.syncNow(getApplication()).message()
+                }
+            } finally {
+                retrying = false
+                TransferWorker.invalidate()
+            }
+        }
     }
 
     fun beginCorrection(item: Item) {

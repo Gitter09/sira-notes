@@ -5,6 +5,7 @@ description: Build Android, pair on a trusted LAN, and recover failed transfers.
 status: active
 tags: [android, mac, pairing, recovery]
 sources:
+  - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L63-L211
   - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
   - repo://crates/receiver/tests/android.rs#L38-L153
   - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L245-L302
@@ -42,6 +43,10 @@ For terminal pairing instead, run `knowledge --library "$LIB" receive --pair` an
 If delivery remains pending, check permission, LAN reachability and the receiver. If only its address changed, use **Update address** with `https://IPv4:port`; don't re-pair just for an address change. If the TLS identity changed, verify the Mac before re-pairing. To revoke, stop the receiver and run `knowledge --library "$LIB" receive --revoke "$ORIGIN"` with the phone origin UUID. Forget the pairing on Android to clear its mirror without removing local captures.
 
 Test with the isolated `deviceTest` APKs, never the personal app. With an empty verification app, authorized `adb`, selected `ANDROID_SERIAL`, Local Network access and `TEST_ADDRESS` set to the Mac LAN IPv4 address, run `cargo test -p receiver --test android -- --ignored --nocapture`. It exercises lost-ack replay, mirror reads, attachment fetch and backup/restore against a disposable library.
+
+## Checking Inbox history
+
+With upload permission alone, check **Delivered** for a receipt and **Review: Unknown** for a new pairing. Use **Retry all pending** to retry the queue, not just one row. With library access, process the capture on Mac and refresh. Check the same original in **Processed**. Archive it and check both **Processed** and **Archived**; restore it and check only Archived loses the row. Withdraw access and verify another sync does not advance the snapshot time.
 
 ## Physical offline gate
 

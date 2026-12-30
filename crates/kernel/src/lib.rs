@@ -19,7 +19,7 @@ mod views;
 
 pub use client::{ClientQuery, ClientReply};
 pub use inbox::InboxItem;
-pub use mirror::{Mirror, MirrorFeed, MirrorUpdate};
+pub use mirror::{HistoryFilter, HistoryPage, HistoryRow, Mirror, MirrorFeed, MirrorUpdate};
 
 pub use capture::*;
 pub use outbox::*;

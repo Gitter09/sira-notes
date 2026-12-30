@@ -5,6 +5,8 @@ description: Two independent sync flows with distinct permissions, retention and
 status: active
 tags: [sync, privacy, offline]
 sources:
+  - repo://crates/kernel/src/mirror.rs#L30-L43
+  - repo://crates/kernel/src/mirror/history.rs#L25-L100
   - repo://crates/kernel/src/outbox.rs#L96-L205
   - repo://crates/kernel/tests/correction.rs#L45-L140
   - repo://android/app/src/main/java/local/learning/TransferWorker.kt#L20-L130
@@ -43,6 +45,10 @@ Mirror-only indexes are created transactionally on open. A recognized checkpoint
 The patch digest binds the previous checkpoint, library, sequence, removals and additions. It checks a transition, not every untouched row. Foreign keys remain enforced at commit. Search, changed rows, row count and checkpoint commit together. The checkpoint is not a credential: every request still requires the active run grant.
 
 Attachments are fetched by digest on demand (up to 256 MiB) and verified before caching. Removals reach the phone on successful refresh. Forgetting or replacing a pairing removes the mirror and downloaded files, not phone originals. Stopping or revoking the receiver cannot erase data already on an offline phone.
+
+## Phone history
+
+Only a matching destination library, receipt, origin, capture ID and manifest digest associate Mac review with a phone original. Creating or appending a note supplies an accepted `derived_from` link. A hidden note contributes only a processing marker on the visible capture, not the note's identity. Archive and restore change Inbox membership independently. A missing Mac capture cannot remove the local copy or imply archive. Withdrawal stops new reads; the last authorized snapshot retains its original refresh time. Changing pairs does not transfer the snapshot.
 
 ## Offline recovery
 

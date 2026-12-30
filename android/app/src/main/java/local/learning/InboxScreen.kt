@@ -5,9 +5,11 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,17 +29,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -50,46 +54,31 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import uniffi.learning_bridge.Store
+import uniffi.learning_bridge.HistoryFilter
 import uniffi.learning_bridge.TransferStatus
+
+private val historyFilters = listOf(
+    HistoryFilter.ALL to "All",
+    HistoryFilter.PENDING to "Pending",
+    HistoryFilter.DELIVERED to "Delivered",
+    HistoryFilter.PROCESSED to "Processed",
+    HistoryFilter.ARCHIVED to "Archived",
+)
 
 @Composable
 internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
     val playback = remember { InboxPlayback() }
-    val context = LocalContext.current.applicationContext
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
-    val listState = rememberLazyListState()
-    var statuses by remember { mutableStateOf(emptyMap<String, String>()) }
-    LaunchedEffect(context, lifecycle, listState) {
+    var filter by rememberSaveable(captureId) { mutableStateOf(HistoryFilter.ALL) }
+    var before by rememberSaveable(captureId) { mutableStateOf<Long?>(null) }
+    val listState = key(captureId, filter, before) { rememberLazyListState() }
+    val activeId by TransferWorker.activeId.collectAsState()
+    LaunchedEffect(vm, lifecycle, captureId, filter, before) {
         lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val visibleIds = snapshotFlow {
-                listState.layoutInfo.visibleItemsInfo.asSequence()
-                    .mapNotNull { it.key as? String }
-                    .take(50)
-                    .toList()
-            }
-            inboxStatusUpdates(visibleIds, TransferWorker.changes, TransferWorker.activeId) { ids ->
-                withContext(Dispatchers.IO) {
-                    try {
-                        val peer = PairDevice.load(context)
-                        val stored = Store.open(File(context.filesDir, "library").path).use {
-                            it.transferStatuses(ids, peer?.libraryId)
-                        }
-                        InboxTransferSnapshot(stored, peer != null)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        InboxTransferSnapshot(emptyMap(), null)
-                    }
-                }
-            }.collect { statuses = it }
+            TransferWorker.changes.collect { vm.loadHistory(filter, before, captureId) }
         }
     }
     DisposableEffect(lifecycle, playback) {
@@ -103,10 +92,9 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
         }
     }
 
-    val items = remember(vm.items, captureId) {
-        if (captureId == null) vm.items.asReversed()
-        else listOfNotNull(vm.items.firstOrNull { it.id == captureId })
-    }
+    val history = vm.history
+    val historyError = vm.historyError
+    val items = history?.rows.orEmpty()
     val review = vm.review
     val correction = vm.correction
     val canRecognize = !vm.busy && review == null && correction == null && vm.recognizing == null
@@ -119,18 +107,85 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (items.isEmpty()) {
-            item {
-                val message = when {
-                    vm.busy -> "Opening Inbox…"
-                    captureId != null -> "Capture unavailable"
-                    else -> "Nothing saved on this phone yet."
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (captureId == null) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for ((choice, label) in historyFilters) {
+                            FilterChip(
+                                selected = choice == filter,
+                                onClick = {
+                                    if (filter != choice) {
+                                        filter = choice
+                                        before = null
+                                    }
+                                },
+                                label = { Text(label) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
                 }
-                Text(message, style = MaterialTheme.typography.bodyLarge)
+                if (history != null) {
+                    val refreshedAt = history.refreshedAt
+                    Text(
+                        if (refreshedAt == null) "Mac review refresh time unknown."
+                        else "Mac review snapshot: ${inboxDate(Instant.ofEpochMilli(refreshedAt).toString())}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (captureId == null && history.paired) {
+                        TextButton(
+                            onClick = { vm.retryDelivery() },
+                            enabled = !vm.retrying,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (vm.retrying) "Retrying delivery…" else "Retry all pending") }
+                    }
+                }
+                if (historyError != null) {
+                    Text(historyError, color = MaterialTheme.colorScheme.error)
+                    TextButton(
+                        onClick = { vm.loadHistory(filter, before, captureId) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text("Reload Inbox") }
+                } else if (items.isEmpty()) {
+                    val message = when {
+                        history == null -> "Opening Inbox…"
+                        captureId != null -> "Capture unavailable"
+                        history.refreshedAt == null && (filter == HistoryFilter.PROCESSED || filter == HistoryFilter.ARCHIVED) ->
+                            "Mac review unknown. Refresh an authorized library to see results."
+                        before != null -> "No older captures."
+                        filter == HistoryFilter.ALL -> "Nothing saved on this phone yet."
+                        else -> "No ${historyFilters.first { it.first == filter }.second.lowercase()} captures."
+                    }
+                    Text(message, style = MaterialTheme.typography.bodyLarge)
+                }
+                if (captureId == null) {
+                    val next = history?.next
+                    if (before != null || next != null) {
+                        Row {
+                            if (before != null) {
+                                TextButton(
+                                    onClick = { before = null },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Newest") }
+                            }
+                            if (next != null) {
+                                TextButton(
+                                    onClick = { before = next },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Older") }
+                            }
+                        }
+                    }
+                }
             }
         }
         items(items, key = { it.id }) { item ->
-            val syncStatus = statuses[item.id] ?: "Checking…"
+            val syncStatus = inboxSyncStatus(item.delivery, history?.paired, item.id == activeId)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     remember(item.created) { inboxDate(item.created) },
@@ -142,6 +197,21 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val reviewStatus = when {
+                    item.archived == true && item.processed -> "Processed · Archived"
+                    item.archived == true -> "Archived"
+                    item.processed -> "Processed"
+                    item.archived == null -> "Unknown"
+                    else -> "Awaiting review"
+                }
+                Text(
+                    "Review: $reviewStatus",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (item.processed && !item.noteAvailable) {
+                    Text("Resulting note unavailable on this phone.", style = MaterialTheme.typography.labelMedium)
+                }
                 item.sourceCreated?.let { created ->
                     Text("Follow-up to ${inboxDate(created)}", style = MaterialTheme.typography.labelMedium)
                 }
@@ -317,31 +387,13 @@ private fun CorrectionField(
     )
 }
 
-internal data class InboxTransferSnapshot(
-    val stored: Map<String, TransferStatus>,
-    val paired: Boolean?,
-)
-
-internal fun inboxStatusUpdates(
-    visibleIds: Flow<List<String>>,
-    changes: StateFlow<Long>,
-    activeId: StateFlow<String?>,
-    load: suspend (List<String>) -> InboxTransferSnapshot,
-): Flow<Map<String, String>> = combine(visibleIds, changes) { ids, _ ->
-    ids to if (ids.isEmpty()) null else load(ids)
-}.combine(activeId) { (ids, snapshot), active ->
-    val paired = snapshot?.paired
-    ids.associateWith { id ->
-        val status = snapshot?.stored?.get(id)
-        when {
-            status == TransferStatus.DELIVERED -> "Delivered to Mac"
-            status == null || paired == null -> "Status unavailable"
-            !paired -> "Unpaired"
-            id == active -> "Sending"
-            status == TransferStatus.ATTENTION -> "Needs attention"
-            else -> "Pending"
-        }
-    }
+internal fun inboxSyncStatus(status: TransferStatus?, paired: Boolean?, active: Boolean): String = when {
+    status == TransferStatus.DELIVERED -> "Delivered to Mac"
+    status == null || paired == null -> "Status unavailable"
+    !paired -> "Unpaired"
+    active -> "Sending"
+    status == TransferStatus.ATTENTION -> "Needs attention"
+    else -> "Pending"
 }
 
 @Composable

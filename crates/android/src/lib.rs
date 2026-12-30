@@ -58,6 +58,43 @@ pub enum TransferStatus {
     Attention,
 }
 
+#[derive(uniffi::Enum)]
+pub enum HistoryFilter {
+    All,
+    Pending,
+    Delivered,
+    Processed,
+    Archived,
+}
+
+#[derive(uniffi::Record)]
+pub struct HistoryRow {
+    pub manifest_json: String,
+    pub delivery: TransferStatus,
+    pub archived: Option<bool>,
+    pub processed: bool,
+    pub note_available: bool,
+    pub source_created: Option<String>,
+    pub source_photo: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct HistoryPage {
+    pub rows: Vec<HistoryRow>,
+    pub next: Option<i64>,
+    pub refreshed_at: Option<i64>,
+}
+
+impl From<kernel::TransferStatus> for TransferStatus {
+    fn from(value: kernel::TransferStatus) -> Self {
+        match value {
+            kernel::TransferStatus::Pending => Self::Pending,
+            kernel::TransferStatus::Delivered => Self::Delivered,
+            kernel::TransferStatus::Attention => Self::Attention,
+        }
+    }
+}
+
 #[cfg(feature = "desktop")]
 #[derive(uniffi::Enum)]
 pub enum DesktopCommand {
@@ -158,6 +195,54 @@ impl Store {
             .id)
     }
 
+    pub fn history_page(
+        &self,
+        destination: Option<String>,
+        mirror: Option<Arc<LibraryMirror>>,
+        filter: HistoryFilter,
+        before: Option<i64>,
+        capture_id: Option<String>,
+    ) -> Result<HistoryPage> {
+        let snapshot = mirror.as_ref().map(|m| m.lock()).transpose()?;
+        let filter = match filter {
+            HistoryFilter::All => kernel::HistoryFilter::All,
+            HistoryFilter::Pending => kernel::HistoryFilter::Pending,
+            HistoryFilter::Delivered => kernel::HistoryFilter::Delivered,
+            HistoryFilter::Processed => kernel::HistoryFilter::Processed,
+            HistoryFilter::Archived => kernel::HistoryFilter::Archived,
+        };
+        let page = self.lock()?.history_page(
+            destination.as_deref(),
+            snapshot.as_deref(),
+            filter,
+            before,
+            capture_id.as_deref(),
+        )?;
+        Ok(HistoryPage {
+            rows: page
+                .rows
+                .into_iter()
+                .map(|row| {
+                    Ok(HistoryRow {
+                        manifest_json: encode(&row.manifest)?,
+                        delivery: row.delivery.into(),
+                        archived: row.archived,
+                        processed: row.processed,
+                        note_available: row.note_available,
+                        source_created: row.source_created,
+                        source_photo: row.source_photo,
+                    })
+                })
+                .collect::<Result<_>>()?,
+            next: page.next,
+            refreshed_at: page.refreshed_at,
+        })
+    }
+
+    pub fn recent_reading(&self, origin: String) -> Result<Option<String>> {
+        Ok(self.lock()?.recent_reading(&origin)?)
+    }
+
     pub fn list_inbox(&self) -> Result<String> {
         encode(&self.lock()?.list_inbox()?)
     }
@@ -188,14 +273,7 @@ impl Store {
             .transfer_statuses(&ids, destination.as_deref())?;
         Ok(statuses
             .into_iter()
-            .map(|(id, status)| {
-                let status = match status {
-                    kernel::TransferStatus::Pending => TransferStatus::Pending,
-                    kernel::TransferStatus::Delivered => TransferStatus::Delivered,
-                    kernel::TransferStatus::Attention => TransferStatus::Attention,
-                };
-                (id, status)
-            })
+            .map(|(id, status)| (id, status.into()))
             .collect())
     }
 

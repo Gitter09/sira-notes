@@ -59,9 +59,9 @@ Files: `K/CaptureScreen.kt`, `K/CaptureViewModel.kt`, `K/MainActivity.kt`, `K/Ca
 
 Files: `K/InboxScreen.kt`, `K/TransferWorker.kt`, `crates/kernel/src/mirror.rs`, `crates/android/src/lib.rs`, `mac/Inbox.swift`, `mac/KnowledgeChecks.swift`, `T/InboxTest.kt` (**new**).
 
-- [ ] Expose a bounded phone history page. Associate authorized review outcomes by destination library, origin and capture identity, never by title or time. Inspect existing processing links first; project only missing facts. Represent archive separately from note links so archive/restore cannot erase processing history.
-- [ ] Render All, Pending, Delivered, Processed and Archived. Unknown review is not unprocessed. Show last known status with freshness; no inferred archive from a missing row. Make retry actionable. Local history remains when the Mac archives or removes an item.
-- [ ] Exercise create, append, archive, restore, unavailable target, withdrawal and pair replacement. Open resulting notes only when present in the current authorized snapshot; enable that action with phase 4.
+- [x] Expose a bounded phone history page. Associate authorized review outcomes by destination library, origin and capture identity, never by title or time. Inspect existing processing links first; project only missing facts. Represent archive separately from note links so archive/restore cannot erase processing history.
+- [x] Render All, Pending, Delivered, Processed and Archived. Unknown review is not unprocessed. Show last known status with freshness; no inferred archive from a missing row. Make retry actionable. Local history remains when the Mac archives or removes an item.
+- [x] Exercise create, append, archive, restore, unavailable target, withdrawal and pair replacement. Open resulting notes only when present in the current authorized snapshot; enable that action with phase 4.
 
 **Gate:** Upload-only users see accurate local delivery without learning Mac processing details. An authorized refresh updates the same capture, not a duplicate.
 

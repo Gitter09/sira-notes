@@ -17,6 +17,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.learning_bridge.Store
 
+internal fun DraftStore.inbox() =
+    history(null, null, uniffi.learning_bridge.HistoryFilter.ALL, null, null).rows.asReversed()
+
 @RunWith(AndroidJUnit4::class)
 class DraftTest {
     @Test fun mixedCaptureKeepsReadingCommentAndOriginalBytesAcrossRestarts() = withStore { open, root ->

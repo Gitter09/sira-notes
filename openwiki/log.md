@@ -93,3 +93,5 @@ Documented [manual recognition and saved comparisons](operations/devices.md), in
 Documented [capture corrections](reference/clients.md), the [claim boundary](architecture/sync.md) and [recovery rules](operations/recovery.md).
 
 Recorded the [physical offline gate](operations/devices.md#physical-offline-gate) and [Android-to-Mac evidence](project/status-and-evidence.md#offline-capture-and-correction).
+
+Documented [phone history](architecture/sync.md#phone-history), [client paging](reference/clients.md) and [review checks](operations/devices.md#checking-inbox-history).

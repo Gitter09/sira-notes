@@ -64,7 +64,7 @@ class ShareTest {
             compose.onNode(hasSetTextAction()).performTextReplacement("Reviewed passage")
             scenario.onActivity {
                 val vm = ViewModelProvider(it)[CaptureViewModel::class.java]
-                val source = vm.items.single()
+                val source = checkNotNull(vm.history).rows.single()
                 vm.recognize(source, source.parts.first())
                 assertEquals(null, vm.recognizing)
                 assertEquals("Reviewed passage", vm.review?.reviewed)

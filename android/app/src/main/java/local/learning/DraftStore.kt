@@ -12,6 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.learning_bridge.BridgeException
 import uniffi.learning_bridge.Store
+import uniffi.learning_bridge.HistoryFilter
+import uniffi.learning_bridge.TransferStatus
+import uniffi.learning_bridge.LibraryMirror as NativeMirror
 
 data class Part(val path: String, val role: String, val mediaType: String, val digest: String, val size: Long)
 data class Reading(val title: String = "", val chapter: String = "", val location: String = "")
@@ -33,9 +36,21 @@ data class Item(
     val derivedFrom: String?,
     val sourceCreated: String? = null,
     val hasComparison: Boolean = false,
+    val delivery: TransferStatus = TransferStatus.PENDING,
+    val archived: Boolean? = null,
+    val processed: Boolean = false,
+    val noteAvailable: Boolean = false,
 ) {
     fun asDraft() = Draft(id, created, comment, parts, reading, url)
 }
+
+internal data class HistoryPage(
+    val rows: List<Item>,
+    val next: Long?,
+    val paired: Boolean,
+    val refreshedAt: Long?,
+    val reviewUnavailable: Boolean = false,
+)
 
 data class OcrReview(
     val source: String,
@@ -114,15 +129,22 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
     }
 
     @Synchronized
-    fun inbox(): List<Item> {
-        val captures = JSONArray(store.listInbox())
-        val sources = mutableMapOf<String, Item>()
-        return List(captures.length()) { index ->
-            val item = captures.getJSONObject(index).item(::assetPath)
-            sources[item.id] = item
-            val source = sources[item.derivedFrom] ?: return@List item
-            item.copy(sourceCreated = source.created, hasComparison = source.parts.any { it.role == "photo" })
+    internal fun history(
+        destination: String?,
+        mirror: NativeMirror?,
+        filter: HistoryFilter,
+        before: Long?,
+        captureId: String?,
+    ): HistoryPage {
+        val page = store.historyPage(destination, mirror, filter, before, captureId)
+        val rows = page.rows.map { row ->
+            JSONObject(row.manifestJson).item(::assetPath).copy(
+                sourceCreated = row.sourceCreated, hasComparison = row.sourcePhoto,
+                delivery = row.delivery, archived = row.archived,
+                processed = row.processed, noteAvailable = row.noteAvailable,
+            )
         }
+        return HistoryPage(rows, page.next, destination != null, page.refreshedAt)
     }
 
     @Synchronized
@@ -137,17 +159,9 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
     }
 
     @Synchronized
-    fun recent(): Reading? {
-        val captures = JSONArray(store.listInbox())
-        for (index in captures.length() - 1 downTo 0) {
-            val capture = captures.getJSONObject(index)
-            if (capture.getString("origin_device") != origin) continue
-            val reading = capture.getJSONObject("metadata").reading()
-            if (reading.title.isNotBlank() || reading.chapter.isNotBlank()) {
-                return reading.copy(location = "")
-            }
-        }
-        return null
+    fun recent(): Reading? = store.recentReading(origin)?.let {
+        val reading = JSONObject(it)
+        Reading(reading.optString("title"), reading.optString("chapter"))
     }
 
     @Synchronized
