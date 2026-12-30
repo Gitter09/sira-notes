@@ -13,7 +13,8 @@ sources:
   - repo://crates/receiver/src/lib.rs#L25-L119
   - repo://crates/receiver/src/lib.rs#L168-L217
   - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L114
-  - repo://android/app/src/main/java/local/learning/PairDevice.kt#L54-L89
+  - repo://android/app/src/main/java/local/learning/PairDevice.kt#L23-L134
+  - repo://android/app/src/main/java/local/learning/TransferClient.kt#L87-L143
   - repo://crates/kernel/tests/mirror.rs#L13-L102
   - repo://crates/kernel/src/mirror/edits.rs#L1-L100
   - repo://crates/receiver/tests/mirror.rs#L150-L205
@@ -25,6 +26,8 @@ sources:
 # Capture delivery and offline mirror
 
 [Wiki index](../index.md) · [Device setup](../operations/devices.md) · [Native clients](../reference/clients.md)
+
+**Receiver identity.** The enrollment code includes the Mac’s public DER certificate in Base64 and its SHA-256 fingerprint. Android verifies the fingerprint, uses that certificate as the sole platform TLS trust anchor and checks the exact leaf even after an address change. A [one-time rescan](../operations/devices.md) adds the certificate to an older pairing only if its stored fingerprint and library match. It neither consumes the enrollment token nor grants access.
 
 **Android → Mac: capture delivery.** The phone keeps originals and a persistent outbox. Background work retries network failures; **Sync now** can also retry items needing attention. The phone records delivery only after accepting a matching receipt. Retrying an interrupted commit does not create a second Inbox item.
 

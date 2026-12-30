@@ -5,6 +5,8 @@ description: Build Android, pair on a trusted LAN, and recover failed transfers.
 status: active
 tags: [android, mac, pairing, recovery]
 sources:
+  - repo://android/app/src/main/java/local/learning/ReaderScreen.kt#L66-L235
+  - repo://android/app/src/androidTest/java/local/learning/NavigationTest.kt#L32-L68
   - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L63-L211
   - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L121-L235
   - repo://crates/receiver/tests/android.rs#L38-L153
@@ -16,7 +18,7 @@ sources:
   - repo://scripts/build-android.sh#L1-L20
   - repo://docs/verification/android-mac.md#L5-L28
   - repo://crates/receiver/src/lib.rs#L241-L331
-  - repo://android/app/src/main/java/local/learning/SyncPanel.kt#L73-L177
+  - repo://android/app/src/main/java/local/learning/SyncPanel.kt#L73-L240
   - repo://android/app/src/main/java/local/learning/TransferWorker.kt#L57-L125
   - repo://android/app/src/androidTest/java/local/learning/TransferTest.kt#L12-L60
   - repo://crates/receiver/tests/android.rs#L1-L106
@@ -38,11 +40,21 @@ sources:
 4. Optional: match the phone ID and certificate fingerprint in Android **Sync** with the entry in **Devices**. Choose **Allow Library Access** only for the intended phone. This shares the entire visible text library, including conversations, history and evidence, plus attachments on demand. Keep Devices open and tap **Sync now** on Android.
 5. **End Library Access** denies new read requests but still permits uploads. It cannot recall a response already authorized or erase offline copies. Stop receiving or close Devices to end this run. Restarting and re-pairing both require fresh read approval.
 
+**Already paired before the certificate update?** Update the Mac first. Start receiving for the same library, scan or paste its new code under **Settings → Devices**, then choose **Verify Mac and resume sync**. No new upload approval is needed. Until then, sync pauses but offline reading and capture still work. If interrupted, reopen Devices and retry if prompted. A different library or certificate is rejected. Do not use **Forget Mac** to retry: that removes the offline copy. If the address changed, use **Update address** separately.
+
 For terminal pairing instead, run `knowledge --library "$LIB" receive --pair` and confirm the expected phone interactively. For later sessions use `receive` without `--pair`; add `--mirror "$ORIGIN"` only for [authorized reads](../architecture/sync.md).
 
 If delivery remains pending, check permission, LAN reachability and the receiver. If only its address changed, use **Update address** with `https://IPv4:port`; don't re-pair just for an address change. If the TLS identity changed, verify the Mac before re-pairing. To revoke, stop the receiver and run `knowledge --library "$LIB" receive --revoke "$ORIGIN"` with the phone origin UUID. Forget the pairing on Android to clear its mirror without removing local captures.
 
 Test with the isolated `deviceTest` APKs, never the personal app. With an empty verification app, authorized `adb`, selected `ANDROID_SERIAL`, Local Network access and `TEST_ADDRESS` set to the Mac LAN IPv4 address, run `cargo test -p receiver --test android -- --ignored --nocapture`. It exercises lost-ack replay, mirror reads, attachment fetch and backup/restore against a disposable library.
+
+## Reading offline
+
+After an authorized sync, turn off the Mac receiver. In Library, search for a passage or browse Notes, Sources, Conversations and Boards. Tap a result to read selectable text. **Reading appearance** adjusts text size and line spacing. Back returns to your search. **Continue reading** and **Recently opened** resume the saved revision; use Browse to open the current one. The phone keeps 16 recent positions and up to 48 pins. Forgetting or replacing the Mac clears them.
+
+The timestamp is the last successful refresh. A failed refresh or withdrawal leaves the previous offline copy readable. If an original is missing, its locator remains visible. Start receiving on the Mac, confirm read access and tap **Download original**. Search and opening a page never fetch files.
+
+The isolated transfer check stops the receiver before opening Library. Search **old address**, open **DNS cache lifetime**, scroll, visit Capture and return. Recreate the activity and check the same passage. Open **Inbox → Open resulting note** and verify the linked explanation. A hidden result must have no open action.
 
 ## Checking Inbox history
 
