@@ -1,0 +1,80 @@
+package local.learning
+
+import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NavigationTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun libraryOpensCaptureInboxAndDeviceSettings() = withFreshLibrary {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Library").assertIsDisplayed()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Settings").assertIsDisplayed()
+            compose.onNodeWithText("Capture").assertIsDisplayed().performClick()
+            scenario.recreate()
+            compose.onNodeWithText("Capture").assertIsDisplayed()
+            compose.onNodeWithText("Save").assertIsDisplayed()
+            compose.onNodeWithText("Inbox").assertDoesNotExist()
+            compose.onNodeWithText("Sync").assertDoesNotExist()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Library").assertIsDisplayed()
+
+            compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Library").assertIsDisplayed()
+
+            compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+            scenario.recreate()
+            compose.onNodeWithText("Settings").assertIsDisplayed()
+            compose.onNodeWithText("Devices").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Sync").assertIsDisplayed()
+            compose.onNodeWithText("Close").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Settings").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Library").assertIsDisplayed()
+        }
+    }
+
+    @Test fun warmShareFromInboxSurvivesRecreationWithoutReplayAndBackRestoresInbox() = withFreshLibrary {
+        val text = "A note shared while viewing Inbox"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Inbox").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Back").assertIsDisplayed()
+            scenario.onActivity { activity ->
+                activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                    action = Intent.ACTION_SEND
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                })
+            }
+
+            compose.waitUntil(10_000L) { compose.onNodeWithText(text).isDisplayed() }
+            compose.onNodeWithText("Capture").assertIsDisplayed()
+            scenario.recreate()
+            compose.onNodeWithText("Capture").assertIsDisplayed()
+            compose.onNodeWithText(text).assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed()
+            compose.onNodeWithText("Save").assertDoesNotExist()
+
+            scenario.recreate()
+            compose.onNodeWithText("Inbox").assertIsDisplayed()
+            compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Library").assertIsDisplayed()
+        }
+    }
+}

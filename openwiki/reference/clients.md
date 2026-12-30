@@ -5,6 +5,7 @@ description: Swift and Kotlin interfaces to the shared Rust library, including b
 status: active
 tags: [swift, kotlin, uniffi, boards]
 sources:
+  - repo://android/app/src/main/java/local/learning/SiraApp.kt#L19-L72
   - repo://crates/kernel/src/client.rs#L6-L54
   - repo://crates/android/src/lib.rs#L46-L148
   - repo://crates/android/src/lib.rs#L182-L275
@@ -27,6 +28,8 @@ sources:
 **Mac Inbox and receiving.** `inboxPage` pages active or archived captures, `inboxMedia` resolves their local attachments, and `inboxArchive` toggles archival. `inboxProcess` creates a linked note or appends to an existing note, optionally associating a source, and returns the destination note ID. The desktop receiver reports paired phones with their origins, certificate fingerprints and current read access. `decideReceivingPairing` approves uploads only. Pass the selected phone’s run-specific ID to `setReceivingAccess` to allow or end reads. Do not persist that ID.
 
 **Kotlin (Android).** `Store` handles the phone's own captures, private staged files, Inbox and delivery receipts. `LibraryMirror.query(context, request)` reads the paired Mac projection locally without networking; `refresh` and `fetch` are separate suspend calls. The mirror does not expose library mutations. Keep storage and network work off the UI thread.
+
+Android opens Library on a fresh launch. Capture and Inbox work without pairing. Open **Settings → Devices** to sync; Settings also shows available phone storage. Sharing opens the same draft over the current screen. Back returns to that screen without saving a second capture. Android restores navigation separately from the durable draft.
 
 `refresh` returns a typed result, not a Boolean. `CLEANUP_PENDING` is a committed snapshot. `PUBLICATION_UNCONFIRMED` means a replacement is visible but its directory sync failed; sync again. `DENIED` leaves an existing compatible snapshot alone, and `REBUILD_REQUIRED` means an incompatible snapshot still needs an authorized fresh copy. See [offline recovery](../architecture/sync.md#offline-recovery).
 

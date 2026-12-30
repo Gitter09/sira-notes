@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkPaper else LightPaper) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        CaptureScreen(vm, shareVersion)
+                        SiraApp(vm, shareVersion)
                     }
                 }
             }
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
+        // Consume the event without replacing the task's original launch intent.
         acceptShare(intent)
     }
 

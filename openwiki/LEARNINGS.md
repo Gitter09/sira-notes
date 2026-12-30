@@ -57,6 +57,8 @@ Use this page to choose a check before editing. The changelog records when a les
 
 **A paired phone is not automatically a library reader.** Upload success and an empty mirror can both be correct. Check the separate read grant and manual sync. Authorization covers more than the phone's own submissions. Revocation stops future access; it cannot remotely erase an offline copy. Never clear app storage casually: unsent originals live there too.
 
+**A warm share is an event, not a new launch identity.** Replacing the launch intent with `ACTION_SEND` left `ActivityScenario` tracking a paused activity when recreating a launcher-started task. Consume the share in `onNewIntent` without replacing the launch intent. Exercise Inbox → share → recreate → Back in `NavigationTest` and check process death separately.
+
 **Measure the request as well as the response.** Returning one edited row still wastes bandwidth if the client uploads the whole inventory each time. Exercise bootstrap, a one-edit delta, receiver restart, lost response and fallback. Interrupt a refresh or simulate full storage: the previous snapshot must remain readable. A descriptor is not a downloaded asset. [Verification cases](operations/verification.md#choose-the-boundary)
 
 ## Native Mac workspace
