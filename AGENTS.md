@@ -30,7 +30,7 @@ Sira is a personal learning library, not a background collector. A reader choose
 
 1. Identify the observable failure or desired workflow. Read its callers and owning checks. Add a regression case for a new failure mode, preferably at the actual consumer. Do not test incidental source spelling or subjective taste.
 2. Keep changes narrow. Migrate callers and remove obsolete paths together. Preserve saved data and public formats; do not confuse a clean implementation cutover with permission to discard an old workspace or library.
-3. Use [focused checks](openwiki/operations/verification.md). For Rust, run affected locked tests, formatting and Clippy. For adapters use Node 22, `npm ci`, `npm run typecheck` and `npm test` in `adapters/`. For a bridge change exercise both consumers. For native UI drive the built app, inspect the rendered state and check restoration, not just compilation.
+3. Use [focused checks](openwiki/operations/verification.md). For Rust, run affected locked tests, formatting and Clippy. For adapters use Node 22.18+, `npm ci`, `npm run lint`, `npm run typecheck` and `npm test` in `adapters/`. For a bridge change exercise both consumers. For native UI drive the built app, inspect the rendered state and check restoration, not just compilation.
 4. Use temporary libraries and the isolated verification APK. Do not reset a personal package, Keychain, pairing, capture queue or workspace. Report what ran, what passed and what still needs hardware. A simulator, synthetic receipt or ad-hoc signature is not release evidence.
 
 ## OpenWiki maintenance is mandatory

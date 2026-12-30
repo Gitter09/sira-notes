@@ -71,3 +71,7 @@ Added [recovery verification guidance](operations/recovery.md#verifying-a-bundle
 Documented [SDK 37 setup and the device-free Gradle configuration check](operations/verification.md#android-build-and-instrumentation), and linked the setup from the device guide.
 
 Recorded how to [keep Node declarations aligned with the adapter runtime](operations/verification.md#pull-request-checks-and-preview-drafts).
+
+## 2026-12-30 — Adapter toolchain
+
+Updated [`adapters/package.json`](../adapters/package.json) source line bounds and check lists in [verification](operations/verification.md) and [agents](reference/agents.md) after switching `typecheck` to `tsrs --noEmit --fast`, `test` to `oxnode --test`, and adding `lint` via [`@cloudflare/oxlint-config`](../adapters/oxlint.config.ts) (Node 22.18+).

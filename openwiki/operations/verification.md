@@ -10,7 +10,7 @@ sources:
   - repo://crates/kernel/src/mirror.rs#L544-L579
   - repo://crates/kernel/tests/recall.rs#L79-L87
   - repo://crates/android/tests/DesktopClient.swift#L3-L27
-  - repo://adapters/package.json#L1-L16
+  - repo://adapters/package.json#L1-L22
   - repo://docs/knowledge.md#L38-L44
   - repo://docs/verification/android-mac.md#L14-L24
   - repo://scripts/build-mac.sh#L8-L27
@@ -35,14 +35,15 @@ sources:
 
 ## Choose the boundary
 
-Run only the relevant command from the repository root. The desktop smoke test needs Swift on macOS. For adapter tests, build the CLI first on macOS with `cargo build --locked -p knowledge`. Use Node 22 and install dependencies from the lockfile with `npm --prefix adapters ci`.
+Run only the relevant command from the repository root. The desktop smoke test needs Swift on macOS. For adapter tests, build the CLI first on macOS with `cargo build --locked -p knowledge`. Use Node 22.18+ and install dependencies from the lockfile with `npm --prefix adapters ci`.
 
 ```sh
 cargo test -p kernel --test recall --test views
 cargo test -p kernel --test foundation concurrent_edits_publish_only_the_winner
 cargo test -p kernel --lib storage_full_rolls_back
-npm --prefix adapters test
+npm --prefix adapters run lint
 npm --prefix adapters run typecheck
+npm --prefix adapters test
 ```
 
 The concurrent edit case expects one conflict. The storage case sets a page limit on a temporary database, reopens the old mirror and retries. Neither requires filling your disk or interrupting a real transfer. For direct Wi-Fi, follow the [device runbook](devices.md); ordinary Rust tests skip that hardware case.

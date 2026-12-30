@@ -1,15 +1,16 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import { approve, select, type Entry, type Message } from './selection.ts';
+import { approve, select } from './selection.ts';
+import type { Entry, Message } from './selection.ts';
 
 interface CommandContext {
   hasUI: boolean;
   sessionManager: {
-    getBranch?(): readonly Entry[];
+    getBranch?(): ReadonlyArray<Entry>;
     getLeafId?(): string | null | undefined;
     getSessionId?(): string;
-    getEntries?(): readonly Entry[];
+    getEntries?(): ReadonlyArray<Entry>;
   };
   ui: {
     editor(title: string, text: string): Promise<string | null | undefined>;
@@ -32,37 +33,70 @@ const readUsage = '/knowledge-read OBJECT_ID';
 
 // Keep control and bidi characters from taking effect in a terminal preview.
 function display(text: string): string {
-  return text.replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+  return text.replaceAll(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
     char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-function cli(operation: 'capture' | 'read', input: object): Promise<unknown> {
+function isPlainObject(value: unknown): value is object {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCliSuccess(value: unknown): value is { api_version: 1; ok: true; result: unknown } {
+  return isPlainObject(value) &&
+    'api_version' in value && value.api_version === 1 &&
+    'ok' in value && value.ok === true &&
+    'result' in value;
+}
+
+function readErrorCode(value: unknown): string | undefined {
+  if (!isPlainObject(value) || !('error' in value) || !isPlainObject(value.error) || !('code' in value.error)) {
+    return undefined;
+  }
+  return typeof value.error.code === 'string' ? value.error.code : undefined;
+}
+
+function cli(operation: 'capture' | 'read', input: object): Promise<string> {
   const library = process.env.KNOWLEDGE_LIBRARY;
-  if (!library || !isAbsolute(library)) throw new Error('Set KNOWLEDGE_LIBRARY to an absolute library path.');
+  if (!library || !isAbsolute(library)) {
+    throw new Error('Set KNOWLEDGE_LIBRARY to an absolute library path.');
+  }
   const bin = process.env.KNOWLEDGE_BIN || 'knowledge';
   return new Promise((resolve, reject) => {
     const child = execFile(bin, ['--library', library, operation, '--json'], { maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
-      let response;
-      try { response = JSON.parse(stdout); } catch { /* never print child output on failure */ }
-      if (!error && response?.api_version === 1 && response.ok === true) {
-        resolve(response.result);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(stdout);
+      } catch {
+        /* never print child output on failure */
+      }
+      if (!error && isCliSuccess(parsed)) {
+        resolve(JSON.stringify(parsed.result, null, 2));
       } else {
-        const code = response?.error?.code;
-        reject(new Error(typeof code === 'string' && /^[a-z_]+$/.test(code)
+        const code = readErrorCode(parsed);
+        reject(new Error(code !== undefined && /^[a-z_]+$/.test(code)
           ? `Knowledge ${operation} failed (${code}).`
           : `Knowledge ${operation} failed. Check KNOWLEDGE_BIN and KNOWLEDGE_LIBRARY.`));
       }
     });
+    const { stdin } = child;
+    if (!stdin) {
+      reject(new Error(`Knowledge ${operation} failed. Check KNOWLEDGE_BIN and KNOWLEDGE_LIBRARY.`));
+      return;
+    }
     // The exit callback reports failures, including a child that closes stdin early.
-    child.stdin!.on('error', () => {});
-    child.stdin!.end(JSON.stringify({ api_version: 1, ...input }));
+    stdin.on('error', () => {});
+    stdin.end(JSON.stringify({ api_version: 1, ...input }));
   });
 }
 
-async function save(ctx: CommandContext, host: string, session: string, messages: Message[]) {
-  if (!messages.length) throw new Error(`No visible messages selected. Use ${manualUsage} if needed.`);
+async function save(ctx: CommandContext, host: string, session: string, messages: Array<Message>) {
+  if (!messages.length) {
+    throw new Error(`No visible messages selected. Use ${manualUsage} if needed.`);
+  }
   const profile = process.env.KNOWLEDGE_PROFILE;
-  if (!profile?.trim()) throw new Error('Set KNOWLEDGE_PROFILE to a stable name for this host profile.');
+  if (!profile?.trim()) {
+    throw new Error('Set KNOWLEDGE_PROFILE to a stable name for this host profile.');
+  }
   const approved = await approve(messages, async json => await ctx.ui.editor(
     'Preview capture JSON — edit only text to remove or [REDACTED] sensitive content; Esc cancels',
     display(json),
@@ -78,15 +112,17 @@ async function save(ctx: CommandContext, host: string, session: string, messages
     kind: 'conversation', host, profile, session_id: session, messages: approved,
     client_id: `adapter:${host}:${profile}`, request_id: randomUUID(), actor_kind: 'integration',
   });
-  ctx.ui.notify(display(JSON.stringify(result, null, 2)), 'info');
+  ctx.ui.notify(display(result), 'info');
 }
 
 export function registerKnowledge(host: CommandHost, name: 'omp' | 'pi') {
-  function command(commandName: string, description: string, run: (args: string[], ctx: CommandContext) => Promise<void>) {
+  function command(commandName: string, description: string, run: (args: Array<string>, ctx: CommandContext) => Promise<void>) {
     host.registerCommand(commandName, {
       description,
       async handler(args, ctx) {
-        if (!ctx.hasUI) return;
+        if (!ctx.hasUI) {
+          return;
+        }
         try {
           await run(args.trim().split(/\s+/).filter(Boolean), ctx);
         } catch (error) {
@@ -97,15 +133,21 @@ export function registerKnowledge(host: CommandHost, name: 'omp' | 'pi') {
   }
 
   command('knowledge-capture', captureUsage, async ([mode, from, to, start, end, ...extra], ctx) => {
-    if (mode !== 'range' && mode !== 'latest' && mode !== 'branch') throw new Error(captureUsage);
+    if (mode !== 'range' && mode !== 'latest' && mode !== 'branch') {
+      throw new Error(captureUsage);
+    }
     if (mode === 'range' ? !from || !to || extra.length
       || (start !== undefined && ![start, end].every(byte =>
         byte !== undefined && /^\d+$/.test(byte) && Number.isSafeInteger(Number(byte))))
-      : from !== undefined) throw new Error(captureUsage);
+      : from !== undefined) {
+      throw new Error(captureUsage);
+    }
     const entries = ctx.sessionManager.getBranch?.();
     const leaf = ctx.sessionManager.getLeafId?.() ?? entries?.at(-1)?.id;
     const session = ctx.sessionManager.getSessionId?.();
-    if (!leaf || !entries || !session) throw new Error(`No active branch with a stable identity. Use ${manualUsage}.`);
+    if (!leaf || !entries || !session) {
+      throw new Error(`No active branch with a stable identity. Use ${manualUsage}.`);
+    }
     await save(ctx, name, session, select([...entries], {
       mode, leaf, from, to,
       start_byte: start === undefined ? undefined : Number(start),
@@ -114,7 +156,9 @@ export function registerKnowledge(host: CommandHost, name: 'omp' | 'pi') {
   });
 
   command('knowledge-manual', manualUsage, async ([role, importId, ...extra], ctx) => {
-    if ((role !== 'user' && role !== 'assistant') || !importId || extra.length) throw new Error(manualUsage);
+    if ((role !== 'user' && role !== 'assistant') || !importId || extra.length) {
+      throw new Error(manualUsage);
+    }
     const content = await ctx.ui.editor(`Paste only the selected ${role} text — Esc cancels`, '');
     if (!content?.trim()) {
       ctx.ui.notify('Capture canceled.', 'info');
@@ -126,8 +170,10 @@ export function registerKnowledge(host: CommandHost, name: 'omp' | 'pi') {
   });
 
   command('knowledge-read', readUsage, async ([id, ...extra], ctx) => {
-    if (!id || extra.length) throw new Error(readUsage);
+    if (!id || extra.length) {
+      throw new Error(readUsage);
+    }
     const result = await cli('read', { id });
-    await ctx.ui.editor('Knowledge lookup — local view only; edits are not saved', display(JSON.stringify(result, null, 2)));
+    await ctx.ui.editor('Knowledge lookup — local view only; edits are not saved', display(result));
   });
 }

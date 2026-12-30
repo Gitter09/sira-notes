@@ -10,7 +10,7 @@ import pi from './pi/index.ts';
 import type { CommandHost } from './shared/host.ts';
 import type { Entry } from './shared/selection.ts';
 
-const branch: Entry[] = [
+const branch: Array<Entry> = [
   { id: 'question', parentId: null, type: 'message', message: { role: 'user', content: 'Why cache DNS?' } },
   { id: 'answer', parentId: 'question', type: 'message', message: { role: 'assistant', content: [
     { type: 'text', text: 'To avoid lookups; redact-me.' },
@@ -19,11 +19,19 @@ const branch: Entry[] = [
   { id: 'tool', parentId: 'answer', type: 'message', message: { role: 'toolResult', content: 'FORBIDDEN_TOOL' } },
 ];
 
+const defaultEditor = async (_title: string, text: string): Promise<string | undefined> => text;
+
+function parseConversationContents(json: string): Array<string> {
+  const parsed: unknown = JSON.parse(json);
+  assert.ok(parsed !== null && typeof parsed === 'object' && 'messages' in parsed && Array.isArray(parsed.messages));
+  return parsed.messages.map((message: { content: string }) => message.content);
+}
+
 function host(register: (host: CommandHost) => void) {
   const commands = new Map<string, Parameters<CommandHost['registerCommand']>[1]>();
   register({ registerCommand(name, command) { commands.set(name, command); } });
-  const notices: string[] = [];
-  let editor = async (_title: string, text: string): Promise<string | undefined> => text;
+  const notices: Array<string> = [];
+  let editor = defaultEditor;
   let confirm = true;
   const context: Parameters<Parameters<CommandHost['registerCommand']>[1]['handler']>[1] = {
     hasUI: true,
@@ -50,7 +58,7 @@ function host(register: (host: CommandHost) => void) {
   };
 }
 
-test('only approved OMP branch content reaches the library and can be read from Pi', async (t) => {
+void test('only approved OMP branch content reaches the library and can be read from Pi', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'knowledge adapter ; '));
   const library = join(root, 'library');
   const bin = fileURLToPath(new URL('../target/debug/knowledge', import.meta.url));
@@ -59,7 +67,11 @@ test('only approved OMP branch content reaches the library and can be read from 
   Object.assign(process.env, env);
   t.after(async () => {
     for (const [key, value] of Object.entries(old)) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
     await rm(root, { recursive: true, force: true });
   });
@@ -89,8 +101,7 @@ test('only approved OMP branch content reaches the library and can be read from 
   await destination.run('knowledge-read', saved.conversation_id);
   assert.deepEqual(destination.notices, []);
   assert.doesNotMatch(read, /FORBIDDEN_|redact-me/);
-  const conversation = JSON.parse(read);
-  assert.deepEqual(conversation.messages.map((message: { content: string }) => message.content), [
+  assert.deepEqual(parseConversationContents(read), [
     'Why cache DNS?', 'To avoid lookups; [REDACTED].',
   ]);
 
@@ -100,7 +111,7 @@ test('only approved OMP branch content reaches the library and can be read from 
   const manual = JSON.parse(destination.notices.at(-1)!);
   destination.setEditor(async (_title, text) => { read = text; return undefined; });
   await destination.run('knowledge-read', manual.conversation_id);
-  assert.deepEqual(JSON.parse(read).messages.map((message: { content: string }) => message.content), [
+  assert.deepEqual(parseConversationContents(read), [
     'Manually selected passage',
   ]);
 });

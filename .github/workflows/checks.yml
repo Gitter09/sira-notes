@@ -41,6 +41,7 @@ jobs:
           cargo build --locked -p knowledge
           cd adapters
           npm ci
+          npm run lint
           npm run typecheck
           npm test
       - run: bash scripts/build-mac.sh
