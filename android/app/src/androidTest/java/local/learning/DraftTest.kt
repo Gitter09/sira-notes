@@ -217,6 +217,29 @@ class DraftTest {
             }
         }
 
+    @Test fun correctionAfterInterruptedUploadKeepsOriginalAndReplaysOneFollowUp() = withStore { open, root ->
+        val original = open().use { store ->
+            store.save(store.load().copy(comment = "Original", url = "https://example.invalid"))
+            store.inbox().single()
+        }
+        Store.open(root.path).use { native ->
+            assertTrue(native.claimTransfer(original.id, "01944160-0000-7000-8000-000000000009", false))
+            native.finishAttempt(original.id, null)
+        }
+        open().use { store ->
+            val edited = original.asDraft().copy(comment = "Correction", reading = Reading("Book"))
+            val id = store.correct(original, edited, "retry")
+            assertNotEquals(original.id, id)
+            assertEquals(id, store.correct(original, edited, "retry"))
+            val items = store.inbox()
+            assertEquals(original, items.first())
+            val followUp = items.single { it.derivedFrom == original.id }
+            assertEquals("Correction", followUp.comment)
+            assertEquals("Book", followUp.reading.title)
+            assertFalse(followUp.hasComparison)
+        }
+    }
+
     private fun rejectSave(store: DraftStore, draft: Draft) {
         try {
             store.save(draft)

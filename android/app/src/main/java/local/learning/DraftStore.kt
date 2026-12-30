@@ -31,7 +31,11 @@ data class Item(
     val reading: Reading,
     val url: String,
     val derivedFrom: String?,
-)
+    val sourceCreated: String? = null,
+    val hasComparison: Boolean = false,
+) {
+    fun asDraft() = Draft(id, created, comment, parts, reading, url)
+}
 
 data class OcrReview(
     val source: String,
@@ -112,9 +116,24 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
     @Synchronized
     fun inbox(): List<Item> {
         val captures = JSONArray(store.listInbox())
+        val sources = mutableMapOf<String, Item>()
         return List(captures.length()) { index ->
-            captures.getJSONObject(index).item(::assetPath)
+            val item = captures.getJSONObject(index).item(::assetPath)
+            sources[item.id] = item
+            val source = sources[item.derivedFrom] ?: return@List item
+            item.copy(sourceCreated = source.created, hasComparison = source.parts.any { it.role == "photo" })
         }
+    }
+
+    @Synchronized
+    fun correct(original: Item, edited: Draft, request: String): String {
+        val before = original.asDraft()
+        val assets = JSONArray()
+        before.parts.forEachIndexed { index, part -> assets.put(part.asset(index)) }
+        val metadata = before.metadata()
+        original.derivedFrom?.let { metadata.put("derived_from", it) }
+        val expected = before.manifest(origin, assets, metadata)
+        return store.correctCapture(expected.toString(), edited.metadata().toString(), request)
     }
 
     @Synchronized

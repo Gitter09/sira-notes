@@ -5,6 +5,7 @@ description: Build Android, pair on a trusted LAN, and recover failed transfers.
 status: active
 tags: [android, mac, pairing, recovery]
 sources:
+  - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L245-L302
   - repo://android/app/src/main/java/local/learning/InboxScreen.kt#L154-L234
   - repo://android/app/src/main/java/local/learning/DraftStore.kt#L134-L170
   - repo://android/app/src/main/java/local/learning/CaptureScreen.kt#L66-L75
@@ -25,6 +26,8 @@ sources:
 **Capture offline.** Use **Import photos** to select several images at once. Each successful copy joins the same private draft as your text, shared link, recording and source details. If access expires, select only the missing photos again. After an interruption, reopen Capture to check which copies finished. Denying microphone access leaves the draft intact. Recognition runs only when requested from Inbox.
 
 **Review a photo.** In Inbox, tap **Recognize photo text** below the specific photo. Compare the original and read-only machine extraction with **Reviewed text**. **Save reviewed text** creates a linked capture without changing the original or the current draft. Only your reviewed text and source link travel in that addition. **Compare with original** reopens the saved comparison on this phone. Older reviews have no retained machine text. Cancel discards the unsaved review.
+
+**Correct a saved capture.** In Inbox, tap **Correct capture** to change the comment, URL or reading details. If delivery has started, or the capture came from an older installation or backup, include a comment. **Save correction** then creates a linked follow-up. Otherwise it revises the unsent capture in place. The original media and any unfinished composer draft stay intact.
 
 1. Set up the [Android build toolchain](verification.md#android-build-and-instrumentation). Run `./scripts/build-android.sh` from the repository root with Rust and `cargo ndk` available. It generates Kotlin bindings and `arm64-v8a`/`x86_64` libraries. In `android/`, run `./gradlew :app:assembleDebug`. Install the debug build on your intended device for personal use. For automated verification, skip personal setup and use the [isolated build instructions](../../docs/verification/android-mac.md).
 2. On a trusted LAN, open **Inbox → Devices → Start Receiving** on the Mac. From Android Library, tap **Settings → Devices → Scan Mac QR code**, allow camera access and fit the whole code inside the frame. Check the Mac address before continuing. Decoding works offline; pairing needs the local network. You can also paste a private enrollment directly in Sync. Never open it in a browser. The code expires after five minutes.

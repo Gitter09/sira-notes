@@ -89,3 +89,5 @@ Recorded the physical Android 17 prompt and shade result and added the [manual a
 Documented [offline multi-photo recovery](operations/devices.md) and the emulator checks for interrupted drafts.
 
 Documented [manual recognition and saved comparisons](operations/devices.md), including which text reaches Mac review.
+
+Documented [capture corrections](reference/clients.md), the [claim boundary](architecture/sync.md) and [recovery rules](operations/recovery.md).

@@ -144,6 +144,20 @@ impl Store {
         )
     }
 
+    pub fn correct_capture(
+        &self,
+        expected_json: String,
+        metadata_json: String,
+        request_id: String,
+    ) -> Result<String> {
+        let expected = CaptureManifest::parse(&expected_json)?;
+        let metadata = kernel::parse_input(&metadata_json)?;
+        Ok(self
+            .lock()?
+            .correct_capture(&expected, &metadata, &request_id)?
+            .id)
+    }
+
     pub fn list_inbox(&self) -> Result<String> {
         encode(&self.lock()?.list_inbox()?)
     }

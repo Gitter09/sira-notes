@@ -16,6 +16,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_capture.sql"),
     include_str!("../migrations/0003_knowledge.sql"),
     include_str!("../migrations/0004_recall.sql"),
+    include_str!("../migrations/0005_capture_freeze.sql"),
 ];
 pub(crate) const LATEST: usize = MIGRATIONS.len();
 

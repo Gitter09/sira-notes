@@ -7,7 +7,7 @@ tags: [swift, kotlin, uniffi, boards]
 sources:
   - repo://android/app/src/main/java/local/learning/SiraApp.kt#L19-L72
   - repo://crates/kernel/src/client.rs#L6-L54
-  - repo://crates/android/src/lib.rs#L46-L148
+  - repo://crates/android/src/lib.rs#L46-L165
   - repo://crates/android/src/lib.rs#L182-L275
   - repo://android/app/src/main/java/local/learning/LibraryMirror.kt#L19-L96
   - repo://scripts/build-mac.sh#L1-L27
@@ -30,6 +30,8 @@ sources:
 **Kotlin (Android).** `Store` handles the phone's own captures, private staged files, Inbox and delivery receipts. `LibraryMirror.query(context, request)` reads the paired Mac projection locally without networking; `refresh` and `fetch` are separate suspend calls. The mirror does not expose library mutations. Keep storage and network work off the UI thread.
 
 Android opens Library on a fresh launch. Capture and Inbox work without pairing. Open **Settings → Devices** to sync; Settings also shows available phone storage. Sharing opens the same draft over the current screen. Back returns to that screen without saving a second capture. Android restores navigation separately from the durable draft.
+
+`Store.correctCapture` takes the expected capture manifest, replacement comment, URL and reading context as a metadata object, and a stable request ID. Repeat the same request after an uncertain result. The returned ID identifies the revised capture or a new linked follow-up. Refresh before editing again after a conflict. Neither operation replaces attachments or edits the paired Mac library.
 
 Long-press Sira or add **Sira Capture** to the home screen. **Text note** focuses the existing draft. **Voice note** brings the recording control into view; tap **Record audio** to start. Neither shortcut saves or sends anything.
 

@@ -81,6 +81,45 @@ class ShareTest {
         }
     }
 
+    @Test fun correctingSavedCaptureKeepsTheUnrelatedDraft() = withFreshLibrary {
+        val unrelated = DraftStore(context).use { store ->
+            store.save(store.load().copy(comment = "Original saved comment"))
+            store.load().copy(
+                comment = "Unrelated unsaved comment",
+                url = "https://example.invalid/draft",
+                reading = Reading("Book", "Chapter", "42"),
+            ).also(store::persist)
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Inbox").performClick()
+            val correct = compose.onNodeWithText("Correct capture")
+            val comment = compose.onNode(
+                hasSetTextAction() and hasText("Original saved comment") and hasAnyAncestor(isDialog()),
+            )
+            val save = compose.onNodeWithText("Save correction")
+            compose.waitUntil(TIMEOUT_MS) { correct.isDisplayed() }
+            correct.performClick()
+            comment.assertIsDisplayed().performTextReplacement("Corrected saved comment")
+            save.performClick()
+            compose.waitUntil(TIMEOUT_MS) {
+                compose.onNodeWithText("Corrected saved comment").isDisplayed() && !save.isDisplayed()
+            }
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertEquals(unrelated, settledDraft(scenario))
+            compose.onNodeWithText("Inbox").performClick()
+            val correct = compose.onNodeWithText("Correct capture")
+            compose.waitUntil(TIMEOUT_MS) { correct.isDisplayed() }
+            correct.performClick()
+            compose.onNode(
+                hasSetTextAction() and hasText("Corrected saved comment") and hasAnyAncestor(isDialog()),
+            ).assertIsDisplayed()
+        }
+        DraftStore(context).use { store -> assertEquals(unrelated, store.load()) }
+    }
+
     @Test fun expiredPickerAccessKeepsTheMixedDraftAfterReopening() = withFreshLibrary {
         val original = DraftStore(context).use { store ->
             store.staging.mkdirs()

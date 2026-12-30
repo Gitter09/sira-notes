@@ -26,8 +26,11 @@ import Foundation
 
         let manifest = try String(contentsOfFile: "fixtures/capture-v1.json", encoding: .utf8)
         _ = try library.saveCapture(manifestJson: manifest, stagedFiles: [], requestId: "swift-inbox")
+        let corrected = try library.correctCapture(expectedJson: manifest,
+            metadataJson: #"{"comment":"Reviewed on phone"}"#, requestId: "swift-correction")
         let captures = try inboxPage(root: root.path, archived: false, offset: 0)
         guard let capture = captures.first else { fatalError("Missing capture") }
+        precondition(capture.id == corrected && capture.text == "Reviewed on phone")
         let linked = try inboxProcess(root: root.path, id: capture.id, text: "Reviewed",
                                       title: "From Inbox", noteId: nil, sourceId: nil)
         let appended = try inboxProcess(root: root.path, id: capture.id, text: "More context",
