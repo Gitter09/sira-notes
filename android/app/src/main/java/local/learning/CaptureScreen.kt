@@ -68,9 +68,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: St
     val snackbar = remember { SnackbarHostState() }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importPhoto(uri)
-    }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::importPhotos)
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.startRecording() else vm.error("Microphone permission denied. Your draft is unchanged.")
     }
@@ -186,11 +184,11 @@ internal fun CaptureScreen(vm: CaptureViewModel, entryVersion: Int, shortcut: St
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 OutlinedButton(
-                                    onClick = { pickPhoto.launch(arrayOf("image/*")) },
+                                    onClick = { pickPhotos.launch(arrayOf("image/*")) },
                                     enabled = ready,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                ) { Text("Import photo", textAlign = TextAlign.Center) }
+                                ) { Text("Import photos", textAlign = TextAlign.Center) }
                                 OutlinedButton(
                                     onClick = {
                                         if (vm.recording) vm.stopRecording()

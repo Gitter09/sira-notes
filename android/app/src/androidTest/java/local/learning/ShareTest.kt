@@ -3,6 +3,7 @@ package local.learning
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +29,33 @@ class ShareTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test fun expiredPickerAccessKeepsTheMixedDraftAfterReopening() = withFreshLibrary {
+        val original = DraftStore(context).use { store ->
+            store.staging.mkdirs()
+            val parts = listOf("photo" to "photo.png", "audio" to "audio.wav").map { (role, file) ->
+                stageImport(store.staging, role) { instrumentation.context.assets.open("media/$file") }
+            }
+            store.load().copy(
+                comment = "Passage", parts = parts, reading = Reading("Book", "Chapter", "42"),
+            ).also(store::persist)
+        }
+        val url = "https://example.invalid/passage"
+        ActivityScenario.launch<MainActivity>(share(url)).use { scenario ->
+            settledDraft(scenario)
+            scenario.onActivity {
+                ViewModelProvider(it)[CaptureViewModel::class.java].importPhotos(
+                    listOf(Uri.parse("content://local.learning.ungranted/photo")),
+                )
+            }
+            assertEquals(original.copy(url = url), settledDraft(scenario))
+            compose.onNodeWithText("Choose the photo again", substring = true).assertIsDisplayed()
+        }
+        DraftStore(context).use { store ->
+            assertEquals(original.copy(url = url), store.load())
+            original.parts.forEach { assertEquals(it, finalizePart(File(it.path), it.role)) }
+        }
+    }
 
     @Test fun rotatingShareActivityDoesNotReplayTheOriginalUrl() = withFreshLibrary {
         val original = "https://example.invalid/original"

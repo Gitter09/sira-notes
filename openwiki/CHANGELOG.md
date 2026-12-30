@@ -226,3 +226,7 @@ On the Android 17 emulator, 14 focused checks passed. A separate ADB reverse rec
 ## 2026-12-30 — Physical delivery alert verified
 
 On a physical Android 17 phone, the owner allowed the isolated app’s notification prompt and tapped the single generic alert after a synthetic USB delivery. A temporary instrumentation check confirmed the alert dismissed, the correct original opened with “Delivered to Mac”, and Back returned to Library. Receipt replay and backup restore retained one capture with matching photo and audio hashes. Both verification packages and the USB tunnel were removed. This checked the Allow path, not denial or later revocation.
+
+## 2026-12-30 — Multiple photos in one Android draft
+
+Capture now journals each selected image before reading the next so an inaccessible file does not discard other selections. On the API 37 emulator, 26 draft, import, share and navigation checks passed. In airplane mode, two copies of a synthetic PNG and a shared URL survived microphone denial, force-stop and removal of both sources. Saving with added text retained the original SHA-256. This was not a hardware recording or Mac delivery test.
