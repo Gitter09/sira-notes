@@ -8,6 +8,9 @@ use kernel::{CaptureManifest, Library, Receipt};
 
 uniffi::setup_scaffolding!();
 
+mod reader;
+pub use reader::{ReadingPage, ReadingPassage, ShelfPage, ShelfRow};
+
 #[cfg(feature = "desktop")]
 mod inbox;
 #[cfg(feature = "desktop")]
@@ -73,7 +76,7 @@ pub struct HistoryRow {
     pub delivery: TransferStatus,
     pub archived: Option<bool>,
     pub processed: bool,
-    pub note_available: bool,
+    pub note_id: Option<String>,
     pub source_created: Option<String>,
     pub source_photo: bool,
 }
@@ -228,7 +231,7 @@ impl Store {
                         delivery: row.delivery.into(),
                         archived: row.archived,
                         processed: row.processed,
-                        note_available: row.note_available,
+                        note_id: row.note_id,
                         source_created: row.source_created,
                         source_photo: row.source_photo,
                     })
@@ -378,6 +381,9 @@ impl LibraryMirror {
         let query = decode_query(&request)?;
         encode(&self.lock()?.query(query)?)
     }
+    pub fn reading_titles(&self, ids: Vec<String>) -> Result<HashMap<String, String>> {
+        Ok(self.lock()?.reading_titles(&ids)?)
+    }
     pub fn cache_asset(&self, digest: String, path: String) -> Result<()> {
         let file = Path::new(&path);
         if file.parent() != Some(self.stage.as_path())
@@ -429,6 +435,14 @@ mod tests {
                     .unwrap(),
             )
             .unwrap();
+        let page = phone
+            .shelf("cross platform".into(), Some("note".into()), None)
+            .unwrap();
+        let row = page.rows.into_iter().next().unwrap();
+        let page = phone
+            .read_page(row.id, Some(row.revision), row.offset)
+            .unwrap();
+        assert_eq!(page.passages[0].text, "cross platform");
         let query = kernel::ClientQuery::Search(serde_json::json!({"text":"cross platform"}));
         let reply = phone.query(encode(&query).unwrap()).unwrap();
         assert_eq!(reply, encode(&mac.query(query).unwrap()).unwrap());

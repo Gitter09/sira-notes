@@ -113,6 +113,10 @@ fn history_uses_only_matching_cached_outcomes_and_keeps_archive_independent() ->
     );
     sync(&mac, &mut mirror)?;
     let processed = history(HistoryFilter::Processed, Some(&mirror), None)?;
+    assert_eq!(
+        mirror.reading_titles(std::slice::from_ref(&note))?[&note],
+        "Review"
+    );
     assert_eq!(processed.rows.len(), 2);
     assert_eq!(processed.rows[0].manifest.id, second.id);
     assert_eq!(processed.rows[1].manifest.id, first.id);
@@ -120,6 +124,7 @@ fn history_uses_only_matching_cached_outcomes_and_keeps_archive_independent() ->
         assert_eq!(row.delivery, TransferStatus::Delivered);
         assert_eq!(row.archived, Some(false));
         assert!(row.processed);
+        assert_eq!(row.note_id.as_deref(), Some(note.as_str()));
     }
 
     mac.inbox_archive(&first.id, true)?;
@@ -172,8 +177,22 @@ fn history_uses_only_matching_cached_outcomes_and_keeps_archive_independent() ->
     sync(&mac, &mut mirror)?;
     assert_eq!(incoming(&mirror)?.result["items"], json!([]));
     let hidden = history(HistoryFilter::Processed, Some(&mirror), None)?;
+    assert!(
+        mirror
+            .reading_titles(std::slice::from_ref(&note))?
+            .is_empty()
+    );
+    assert!(matches!(
+        mirror.read_page(&note, None, 0),
+        Err(kernel::Error::NotFound(_))
+    ));
     assert_eq!(hidden.rows.len(), 2);
-    assert!(hidden.rows.iter().all(|r| r.processed && !r.note_available));
+    assert!(
+        hidden
+            .rows
+            .iter()
+            .all(|r| r.processed && r.note_id.is_none())
+    );
     assert!(hidden.refreshed_at.is_some());
     let replacement = phone.history_page(
         Some(&other.id()?),

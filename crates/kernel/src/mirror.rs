@@ -16,6 +16,8 @@ const FORMAT: u32 = 1;
 mod edits;
 mod history;
 pub use history::{HistoryFilter, HistoryPage, HistoryRow};
+mod reader;
+pub use reader::{ReadingPage, ReadingPassage, ShelfPage, ShelfRow};
 const INVENTORY_LIMIT: usize = 32 * 1024 * 1024;
 const DELTA_LIMIT: usize = 64 * 1024 * 1024;
 // Only read-model columns cross the device boundary. Keep ID/version skeletons for
@@ -558,6 +560,28 @@ impl Mirror {
     }
     pub fn query(&self, request: ClientQuery) -> Result<ClientReply> {
         request.execute(&self.db)
+    }
+    /// Resolve phone-local shortcuts in one snapshot. Never retain a masked title.
+    pub fn reading_titles(
+        &self,
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, String>> {
+        if ids.len() > 64 || ids.iter().any(|id| id.len() > 128) {
+            return Err(Error::Invalid(
+                "too many or invalid reading shortcuts".into(),
+            ));
+        }
+        let mut stmt = self.db.prepare(&format!(
+            "{} SELECT o.id,coalesce(nullif(r.title,''),json_extract(r.metadata,'$.url'),o.kind)
+             FROM json_each(?) j JOIN public o ON o.id=j.value
+             JOIN revisions r ON r.id=o.current_revision",
+            crate::query::VISIBILITY
+        ))?;
+        Ok(stmt
+            .query_map([serde_json::to_string(ids)?], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
     }
     pub fn checkpoint(&self) -> Result<Vec<u8>> {
         match edits::checkpoint(&self.db)? {
