@@ -44,7 +44,7 @@ fn assert_follow_up(phone: &mut Library, original: &CaptureManifest) {
         original.digest().unwrap()
     );
     assert_eq!(
-        phone.pending_transfers().unwrap(),
+        phone.pending_transfers(0, None).unwrap().ids,
         [original.id.clone(), result.id]
     );
 }
@@ -89,7 +89,7 @@ fn unsent_correction_revises_metadata_without_changing_media() {
             fs::read(path).unwrap()
         );
     }
-    assert_eq!(phone.pending_transfers().unwrap(), [original.id]);
+    assert_eq!(phone.pending_transfers(0, None).unwrap().ids, [original.id]);
 }
 
 #[test]
@@ -246,7 +246,10 @@ fn claim_and_correction_from_separate_handles_have_a_serial_order() {
         let mut expected = original.clone();
         expected.metadata = replacement;
         assert_eq!(claimed.digest().unwrap(), expected.digest().unwrap());
-        assert_eq!(editor.pending_transfers().unwrap(), [original.id]);
+        assert_eq!(
+            editor.pending_transfers(0, None).unwrap().ids,
+            [original.id]
+        );
     } else {
         assert_eq!(claimed.digest().unwrap(), original.digest().unwrap());
         assert_follow_up(&mut editor, &original);

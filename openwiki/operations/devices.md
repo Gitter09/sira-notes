@@ -62,6 +62,12 @@ The isolated transfer check stops the receiver before opening Library. Search **
 
 With upload permission alone, check **Delivered** for a receipt and **Review: Unknown** for a new pairing. Use **Retry all pending** to retry the queue, not just one row. With library access, process the capture on Mac and refresh. Check the same original in **Processed**. Archive it and check both **Processed** and **Archived**; restore it and check only Archived loses the row. Withdraw access and verify another sync does not advance the snapshot time.
 
+## Background retry on a second network
+
+With two trusted networks, USB debugging, an empty verification install and the same permissions and environment as the physical transfer test, run `SIRA_ROAM=1 cargo test --locked -p receiver --test android -- --ignored --nocapture` in an interactive terminal. Do not use a reverse tunnel. At the prompt, leave the queued thought in the background through a failed attempt. Move both devices to the second LAN and enter the Mac’s new private IPv4 address. The harness updates the address without changing identity. It waits up to five minutes for WorkManager, not a manual sync.
+
+Expect a restored thought with matching digest, replacement enrollment with an empty second Inbox, removal of the previous key and mirror, and both local originals plus the newer draft. Run ordinary instrumentation immediately afterward. If interrupted, uninstall only the verification packages before retrying.
+
 ## Physical offline gate
 
 Use only an empty verification install, with owner approval for airplane mode and disposable enrollment. Keep the phone awake and unlocked. Select one device using `ANDROID_SERIAL`. In airplane mode, run:

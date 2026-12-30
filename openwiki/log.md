@@ -103,3 +103,7 @@ Documented the [one-time Mac certificate check](operations/devices.md), [TLS tru
 Documented the [Android package change and existing data limits](operations/devices.md), and updated isolated instrumentation commands and native source links.
 
 Recorded [collection and passage contracts](reference/clients.md#collections-and-connected-reading), the Mac bundle identity and the retained Android screen alternatives.
+
+Recorded the [Android release review](project/status-and-evidence.md#android-release-review), separating physical results, host measurements and unverified recovery paths.
+
+Added the [two-network procedure](operations/devices.md#background-retry-on-a-second-network), bounded delivery semantics and restored quote restrictions, with verification outcomes and remaining limits.

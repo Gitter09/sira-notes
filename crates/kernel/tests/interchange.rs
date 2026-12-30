@@ -63,7 +63,7 @@ fn lossless_restore_preserves_receipts_history_assets_and_search() {
     assert_eq!(restored.operate("create", request).unwrap(), note);
     assert_eq!(restored.operate("read", historic).unwrap(), before);
     assert_eq!(restored.operate("search", search).unwrap(), hits);
-    assert!(restored.pending_transfers().unwrap().is_empty());
+    assert!(restored.pending_transfers(0, None).unwrap().ids.is_empty());
     let again = temp.path().join("again");
     assert_eq!(restored.export(&again, false).unwrap(), manifest);
     for (name, file) in manifest["files"].as_object().unwrap() {

@@ -16,6 +16,25 @@ fn save(phone: &mut Library) -> kernel::Result<CaptureManifest> {
     Ok(manifest)
 }
 
+#[test]
+fn drain_skips_still_pending_rows_and_defers_new_captures() -> kernel::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut phone = Library::init(dir.path().join("phone"))?;
+    let mut ids = Vec::new();
+    for _ in 0..51 {
+        ids.push(save(&mut phone)?.id);
+    }
+    let first = phone.pending_transfers(0, None)?;
+    assert_eq!(first.ids, ids[..50]);
+    let later = save(&mut phone)?;
+    let second = phone.pending_transfers(first.next.unwrap(), Some(first.through))?;
+    assert_eq!(second.ids, ids[50..]);
+    assert_eq!(second.next, None);
+    let next_run = phone.pending_transfers(first.next.unwrap(), None)?;
+    assert_eq!(next_run.ids, [ids[50].clone(), later.id]);
+    Ok(())
+}
+
 fn sync(mac: &Library, mirror: &mut Mirror) -> kernel::Result<()> {
     let delta = MirrorFeed::default().delta(mac, &mirror.inventory()?)?;
     mirror.apply(&delta)?;

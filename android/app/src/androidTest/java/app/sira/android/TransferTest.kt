@@ -28,6 +28,30 @@ class TransferTest {
         assertNull(enrollmentAddress(code.toString()))
     }
 
+    @Test fun foreignQuoteDoesNotBlockLaterCapturesOrRefresh() = runBlocking {
+        val peer = Peer("https://localhost:443", "01944160-0000-7000-8000-000000000009", "0".repeat(64), "test")
+        val root = File(context.cacheDir, "sync-${java.util.UUID.randomUUID()}")
+        try {
+            DraftStore(context, root).use {
+                it.thought(peer.copy(libraryId = "01944160-0000-7000-8000-000000000001"),
+                    "01944160-0000-7000-8000-000000000002", "01944160-0000-7000-8000-000000000003",
+                    "block", "Page 1", "Quote", "Private")
+                it.save(it.load().copy(comment = "Local"))
+            }
+            Store.open(root.path).use { store ->
+                val sent = mutableListOf<String>()
+                val result = TransferWorker.runSync(store, peer, true, { peer }, {
+                    sent.add(JSONObject(it).getJSONObject("metadata").getString("comment"))
+                    throw IOException()
+                }) { Refresh.UPDATED }
+                assertEquals(listOf("Local"), sent)
+                assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), result)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun independentSyncOutcomes() = runBlocking {
         val peer = Peer("https://localhost:443", "01944160-0000-7000-8000-000000000009", "0".repeat(64), "test")
         val root = File(context.cacheDir, "sync-${java.util.UUID.randomUUID()}")
@@ -89,7 +113,7 @@ class TransferTest {
                     }
                     fail("Cancellation swallowed")
                 } catch (_: CancellationException) {
-                    assertEquals(listOf(id), store.pendingTransfers())
+                    assertEquals(listOf(id), store.pendingTransfers(0L, null).ids)
                     assertNull(TransferWorker.activeId.value)
                 }
             }
@@ -223,7 +247,7 @@ class TransferTest {
                     val interrupted = TransferWorker.runSync(store, peer, true, { PairDevice.load(context) },
                         { throw IOException("Upload unavailable") }) { LibraryMirror.refresh(context, peer) }
                     assertEquals(SyncOutcome(Delivery.RETRY, 0, Refresh.UPDATED), interrupted)
-                    assertEquals(listOf(id), store.pendingTransfers())
+                    assertEquals(listOf(id), store.pendingTransfers(0L, null).ids)
                 }
                 val reply = JSONObject(LibraryMirror.query(context, """{"operation":"read","arguments":{"id":"$id"}}"""))
                 assertEquals(peer.libraryId, reply.getString("library_id"))
@@ -238,7 +262,7 @@ class TransferTest {
                 }
             }
             Store.open(root.path).use {
-                assertTrue(it.pendingTransfers().isEmpty())
+                assertTrue(it.pendingTransfers(0L, null).ids.isEmpty())
                 assertEquals(1, org.json.JSONArray(it.listInbox()).length())
             }
             assertEquals(id, verifyCapture())
@@ -249,6 +273,50 @@ class TransferTest {
                 assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
                 root.deleteRecursively()
             }
+        }
+    }
+
+    @Test fun resumeAfterNetworkSwitch() {
+        val endpoint = InstrumentationRegistry.getArguments().getString("resumeEndpoint")
+        org.junit.Assume.assumeNotNull(endpoint)
+        check(context.packageName == "app.sira.android.verification")
+        val peer = requireNotNull(PairDevice.load(context))
+        val manager = androidx.work.WorkManager.getInstance(context)
+        val queued = manager.getWorkInfosForUniqueWork("deliver-${peer.libraryId}").get()
+        assertTrue(queued.any { !it.state.isFinished && it.runAttemptCount > 0 })
+        PairDevice.changeEndpoint(context, requireNotNull(endpoint))
+        val deadline = android.os.SystemClock.elapsedRealtime() + 300_000
+        Store.open(File(context.filesDir, "library").path).use { store ->
+            val thought = store.pendingTransfers(0L, null).ids.single()
+            while (store.transferState(thought) != "delivered") {
+                check(android.os.SystemClock.elapsedRealtime() < deadline) { "Background retry timed out" }
+                Thread.sleep(500)
+            }
+            assertEquals(TransferStatus.DELIVERED, store.transferStatuses(listOf(thought), peer.libraryId)[thought])
+        }
+    }
+
+    @Test fun replaceVerificationPairing() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("replace") == "true")
+        check(context.packageName == "app.sira.android.verification")
+        val previous = requireNotNull(PairDevice.load(context))
+        val file = File(context.dataDir, "enrollment")
+        val enrollment = file.readText()
+        check(file.delete())
+        val root = File(context.filesDir, "library")
+        try {
+            val replacement = PairDevice.pair(context, enrollment, installationId(context))
+            assertNotEquals(previous.libraryId, replacement.libraryId)
+            assertFalse(transferKeyStore().containsAlias(previous.alias))
+            assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
+            DraftStore(context).use { store ->
+                assertEquals(newer, store.load().comment)
+                assertEquals(setOf(reviewed, "Compare this with the resolver log."), store.inbox().map { it.comment }.toSet())
+            }
+            assertEquals(0, runBlocking { TransferWorker.syncNow(context) }.delivered)
+        } finally {
+            PairDevice.forget(context)
+            check(root.deleteRecursively())
         }
     }
 
@@ -278,7 +346,7 @@ class TransferTest {
                 }
                 assertEquals(Delivery.ATTENTION, result.delivery)
                 assertFalse(store.claimTransfer(id, destination, false))
-                assertEquals(listOf(id), store.pendingTransfers())
+                assertEquals(listOf(id), store.pendingTransfers(0L, null).ids)
                 assertTrue(store.readCapture(id).contains("Keep this note"))
             }
         } finally { root.deleteRecursively() }

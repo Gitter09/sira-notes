@@ -32,6 +32,39 @@ sources:
 
 ## What has run
 
+### Android release review
+
+**2026-12-30 follow-up · Phase 6 verification.** On the same physical Android 17 phone, the isolated app upgraded in place from the prior build. Its empty library was set aside before staging synthetic data. The [two-network check](../operations/devices.md#background-retry-on-a-second-network) took 367 seconds including the operator pause. The phone queued a thought with the listener stopped, retried in the background, moved from its hotspot to a second Wi-Fi network and delivered after the address update. No manual sync delivered the thought. The restored Mac copy matched its digest. Replacement enrollment removed the old key and mirror, retained both captures and the newer draft and sent nothing to the second library.
+
+The phone reported `OK (51 tests)` immediately after replacement and again after the ordinary direct Wi-Fi journey. The earlier Library timeout did not recur; its cause is unknown. Hardware-only checks require their own arguments. All three Android lint variants, Rust formatting and strict focused Clippy passed. The Swift bridge, native self-test, signature and workspace restoration passed separately. Physical transfer used the Mac Rust harness, not interactive Mac consent sheets.
+
+The [queue regression](../../crates/kernel/tests/history.rs) crossed the 50-ID boundary with earlier rows still pending and a new save during the drain. [Recovery tests](../../crates/kernel/tests/recovery.rs) interrupted a reconstructed v4 upgrade with a SQLite conflict, reopened after retry and verified the original media. A restored queued quote rejected both claim modes for a different library and replayed a lost receipt to its source without duplication. Storage exhaustion and interrupted media with receiver restart were host fault tests, not physical disk exhaustion or power loss. The APK upgrade was not a populated historical installation. These checks are development evidence, not distribution approval.
+
+### Initial review findings (historical)
+
+The findings below describe the pre-fix build. The follow-up above supersedes its backlog, background retry, replacement pairing and restored thought findings. The roaming test checks a pending job with an attempt count, not the exact failure of each attempt. An empty replacement Inbox proves no delivery was observed, not that refresh succeeded.
+
+**2026-12-30 · `be365c2` · CPH2649 Android 17, isolated deviceTest APK · macOS 27.3.1, arm64.** USB controlled the phone; no port forwarding for the test receiver. Synthetic inputs: 79-byte PNG, 1,644-byte WAV, 15-passage DNS note and Networking collection.
+
+- With Local network denied the connection timed out before TLS in five seconds. In airplane mode, force-stop and deletion of the two input files left both private originals, corrected comment and newer draft intact. Turning airplane mode off did not restore the hotspot route. The prepared transfer timed out before pairing. It was **not** the capture delivered below.
+- After reconnecting to the phone hotspot, two fresh runs rejected the unrelated certificate, upgraded the legacy pairing, replayed a lost acknowledgement and restored one Mac Inbox item with both hashes intact. With the receiver stopped, the physical reader found the passage, restored its position and opened the processed note. The harness took 12.14 and 13.27 seconds including offline UI checks, not just sync.
+- Mac processing in that harness used Rust. Separately the Swift smoke client, ad hoc signature, native self-test and two-window restoration passed with `CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=true`. This does not prove one uninterrupted phone → Mac GUI → phone journey.
+- Instrumentation immediately after transfer timed out awaiting Library in the warm delivery test, before sending either intent. A clean verification install passed 49 tests. Cause unresolved; keep the post-transfer ordering as a separate check.
+
+**Single observations, not thresholds.** Cold activity launch after force-stop was 417 ms (`am start -W`). Temporary elapsed-time probes around Compose input → visible offline hit and scroll action → visible resolver step 10 measured 604 ms and 213 ms. These include automation overhead, not frame times. Phase 0 has no equivalent phone baseline.
+
+Serial [Phase 0 workload](#incremental-document-edits), milliseconds, one process per fixture. Concurrent builds distorted an earlier run. Bootstrap and restart were faster than the recorded baseline; the largest one-edit difference was +0.114 ms. Single samples cannot establish a regression.
+
+| Fixture | Bootstrap | One edit | Restart | Peak RSS (bytes) |
+|---|---:|---:|---:|---:|
+| 1,000 concepts | 24.77 | 0.727 | 7.24 | 16,351,232 |
+| 10,000 concepts | 297.22 | 0.874 | 63.49 | 48,168,960 |
+| 12,000 mixed | 559.20 | 0.901 | 119.05 | 100,040,704 |
+
+**Release blockers.** Inbox history returns 50 rows, but [delivery](../../android/app/src/main/java/app/sira/android/TransferWorker.kt#L121-L143) still materializes all pending IDs; [full Inbox reads](../../crates/kernel/src/outbox.rs#L323-L335) collect every manifest. No prolonged background recovery, successful in-flight network switch or physical replacement pairing was demonstrated. Receiver restart during interrupted upload and low-storage rollback passed in host tests, not by interrupting phone writes or filling the device.
+
+**Recovery.** Checked-in v1 manifests, reconstructed prior schemas, staged mirror failures, correction replay, reopen and backup/restore passed. Still missing: prior APK upgrades including drafts and reading preferences, termination during schema and pairing migration, and restore and delivery of the queued thought itself. Do not downgrade a live store. Stop writes, preserve originals and outbox, then use a compatible build or [verified staged restore](../operations/recovery.md). Roll back UI alone only with compatible formats. Withdrawing read access stops new reads, not access to cached copies.
+
 ### Offline reader
 
 **2026-12-30, API 37 ARM64 emulator.** A temporary Mac receiver and isolated Android package used loopback forwarding. A synthetic DNS note had 15 passages. After stopping the receiver, a fresh process found “old address”, opened the matching passage, adjusted spacing, searched from the reader, pinned the note and restored the scrolled passage after Capture and recreation. The same run showed a missing audio download action and opened the processed Inbox explanation. The transfer check verified a downloaded photo byte for byte, replayed a lost acknowledgement and restored one capture. Seven focused instrumentation tests also passed.

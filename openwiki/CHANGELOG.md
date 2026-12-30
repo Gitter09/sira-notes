@@ -264,3 +264,11 @@ The app now uses `app.sira.android` and the isolated build uses `app.sira.androi
 Collections group objects without moving them. The [client contract](reference/clients.md#collections-and-connected-reading) covers offline scope, original revisions and destination-bound thoughts. The Android [screen studies](../prototype/android-phase5/index.html) retain all alternatives; the shared compact frame keeps Capture accessible. The Mac bundle is `app.sira.mac`, with the Sira icon and wordmark. Focused kernel and bridge tests passed, including refresh, duplicate delivery and changed originals. These tests do not prove physical-device behavior.
 
 [Emulator and Mac verification](project/status-and-evidence.md#collections-and-connected-reading) subsequently passed. Refreshing the reader in place preserves the save confirmation when delivery state changes.
+
+## 2026-12-30 — Android release review
+
+[Physical offline reading and hotspot replay passed](project/status-and-evidence.md#android-release-review). Keep release on hold: the delivery backlog is unbounded, the post-transfer test order failed once, and background, network transition and upgrade coverage is incomplete.
+
+## 2026-12-30 — Bound delivery and protect restored quotes
+
+Delivery now pages pending IDs. Restoring a backup clears routing, but a quote may still only go to its original library. Both manual and background claims enforce that boundary. [Physical retry across networks, replacement pairing, post-transfer instrumentation and recovery tests passed](project/status-and-evidence.md#android-release-review). The earlier timeout did not recur. Fault injection is not physical power-loss evidence.

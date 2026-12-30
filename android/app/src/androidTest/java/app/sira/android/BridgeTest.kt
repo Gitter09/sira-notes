@@ -66,7 +66,7 @@ class BridgeTest {
             val inbox = JSONArray(reopened.listInbox())
             assertEquals(1, inbox.length())
             assertEquals(id, inbox.getJSONObject(0).getString("id"))
-            assertEquals(listOf(id), reopened.pendingTransfers())
+            assertEquals(listOf(id), reopened.pendingTransfers(0L, null).ids)
 
             val saved = JSONObject(reopened.readCapture(id))
             assertEquals(id, saved.getString("id"))
@@ -100,7 +100,7 @@ class BridgeTest {
                 if (error !is BridgeException.Invalid) throw error
             }
             assertEquals(0, JSONArray(store.listInbox()).length())
-            assertTrue(store.pendingTransfers().isEmpty())
+            assertTrue(store.pendingTransfers(0L, null).ids.isEmpty())
         } finally {
             store.destroy()
         }

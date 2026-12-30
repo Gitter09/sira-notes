@@ -31,6 +31,10 @@ sources:
 
 **Android → Mac: capture delivery.** The phone keeps originals and a persistent outbox. Background work retries network failures; **Sync now** can also retry items needing attention. The phone records delivery only after accepting a matching receipt. Retrying an interrupted commit does not create a second Inbox item.
 
+Each drain reads up to 50 pending IDs at a time in creation order, through the library sequence at the start of the run. Advancing past an item needing attention does not remove it or block later pages. New captures belong to the next run. Rust checks the quoted passage’s library on every claim, even when restore has cleared the outbox route.
+
+If a quote belongs to another library, manual sync leaves it pending and continues with the remaining captures and library refresh.
+
 **Correction and delivery compete for one write lock.** Before the first claim, a correction updates the local capture revision, manifest digest and search index together. A claim permanently freezes the payload before the sender reads it. If the claim wins, a correction creates a separate pending capture linked to the unchanged original. Losing a receipt, changing destinations or [restoring a backup](../operations/recovery.md) never unfreezes it.
 
 **Mac → Android: read-only mirror.** Pairing alone grants uploads, not reads. **Inbox → Devices → Allow Library Access** or `receive --mirror "$ORIGIN"` authorizes one active pairing for this run. Rust checks the origin, TLS client certificate pin and destination library for every request. Each pairing gets a fresh selection ID per run, so a stale action cannot authorize a replacement even if its certificate is unchanged. Withdrawal denies future reads without disabling uploads. Mirror access shares the entire visible text library, including saved conversations, history, evidence and attachment descriptors, not just the phone's captures.

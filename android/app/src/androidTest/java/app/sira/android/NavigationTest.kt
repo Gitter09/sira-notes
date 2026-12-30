@@ -119,9 +119,11 @@ class NavigationTest {
                 }
             }
         } finally {
-            PairDevice.forget(context)
-            assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
-            check(File(context.filesDir, "library").deleteRecursively())
+            if (InstrumentationRegistry.getArguments().getString("roam") != "true") {
+                PairDevice.forget(context)
+                assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
+                check(File(context.filesDir, "library").deleteRecursively())
+            }
         }
     }
 
