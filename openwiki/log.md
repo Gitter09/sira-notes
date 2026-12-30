@@ -83,3 +83,5 @@ Added [launcher and widget entry instructions](reference/clients.md) for the exi
 Recorded the [receiver-off Library check](operations/verification.md#choose-the-boundary), deferred TalkBack and distinguished Inbox status from notification routing.
 
 Documented [optional delivery alerts](reference/clients.md) and [notification verification](operations/verification.md#choose-the-boundary).
+
+Recorded the physical Android 17 prompt and shade result and added the [manual alert check](operations/verification.md#choose-the-boundary).
