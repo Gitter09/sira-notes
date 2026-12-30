@@ -81,3 +81,5 @@ Documented the [Android Library launch and share return path](reference/clients.
 Added [launcher and widget entry instructions](reference/clients.md) for the existing phone draft.
 
 Recorded the [receiver-off Library check](operations/verification.md#choose-the-boundary), deferred TalkBack and distinguished Inbox status from notification routing.
+
+Documented [optional delivery alerts](reference/clients.md) and [notification verification](operations/verification.md#choose-the-boundary).

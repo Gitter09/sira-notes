@@ -16,6 +16,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private val vm: CaptureViewModel by viewModels()
     private var entryVersion by mutableIntStateOf(0)
     private var shortcut: String? = null
+    private var deliveryId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,12 +37,13 @@ class MainActivity : ComponentActivity() {
             acceptEntry(intent)
         } else {
             entryVersion = savedInstanceState.getInt(ENTRY_VERSION)
+            deliveryId = savedInstanceState.getString(ACTION_DELIVERY)
         }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkPaper else LightPaper) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        SiraApp(vm, entryVersion, shortcut)
+                        SiraApp(vm, entryVersion, shortcut, deliveryId) { deliveryId = null }
                     }
                 }
             }
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(ENTRY_VERSION, entryVersion)
+        outState.putString(ACTION_DELIVERY, deliveryId)
     }
 
     override fun onStop() {
@@ -65,10 +69,18 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptEntry(intent: Intent) {
         shortcut = when (intent.action) {
+            ACTION_DELIVERY -> {
+                val id = intent.data?.lastPathSegment ?: return
+                if (id.length != 36) return
+                if (vm.recording) vm.stopRecording()
+                deliveryId = id
+                return
+            }
             Intent.ACTION_SEND -> { vm.share(intent); null }
             ACTION_TEXT, ACTION_VOICE -> intent.action
             else -> return
         }
+        deliveryId = null
         entryVersion++
     }
 }

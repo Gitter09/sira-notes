@@ -79,17 +79,20 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         target = discovered
                         TransferClient.send(target, manifest, assets, ::checkCurrent)
                     }
-                }, retry = { schedule(context) }) { LibraryMirror.refresh(context, peer, target) }
+                }, retry = { schedule(context) }, delivered = { notifyDelivery(context, it) }) {
+                    LibraryMirror.refresh(context, peer, target)
+                }
             }
         }
 
         internal suspend fun runSync(
             store: Store, peer: Peer, manual: Boolean, current: () -> Peer?,
-            send: suspend (String) -> String, retry: () -> Unit = {}, refresh: suspend () -> Refresh,
+            send: suspend (String) -> String, retry: () -> Unit = {},
+            delivered: (String) -> Unit = {}, refresh: suspend () -> Refresh,
         ): SyncOutcome {
             val outcome = lock.withLock {
                 invalidate()
-                deliver(store, peer, manual, current, send)
+                deliver(store, peer, manual, current, send, delivered)
             }
             currentCoroutineContext().ensureActive()
             if (current() != peer) return outcome.copy(delivery = Delivery.CHANGED)
@@ -111,6 +114,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         private suspend fun deliver(
             store: Store, peer: Peer, manual: Boolean, current: () -> Peer?, send: suspend (String) -> String,
+            delivered: (String) -> Unit,
         ): SyncOutcome {
             var count = 0
             var delivery = Delivery.COMPLETE
@@ -149,7 +153,7 @@ class TransferWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     store.finishAttempt(id, reason)
                     invalidate()
                 }
-                if (reason != null) delivery = Delivery.ATTENTION
+                if (reason == null) delivered(id) else delivery = Delivery.ATTENTION
             }
             return SyncOutcome(delivery, count)
         }

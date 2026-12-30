@@ -56,7 +56,8 @@ class TransferTest {
             }
             Store.open(root.path).use { store ->
                 var retries = 0
-                val result = TransferWorker.runSync(store, peer, true, { peer }, { throw IOException() }, { retries++ }) { Refresh.UPDATED }
+                val result = TransferWorker.runSync(store, peer, true, { peer }, { throw IOException() },
+                    { retries++ }, delivered = { fail("Retry is not a delivery") }) { Refresh.UPDATED }
                 assertEquals(1, retries)
                 assertTrue(result.message().contains("Pending"))
                 assertTrue(result.message().contains("Library mirror refreshed"))
@@ -202,7 +203,12 @@ class TransferTest {
                     .put("manifest_digest", "0".repeat(64)).put("destination_library", destination)
                     .put("committed_sequence", 1)
                 assertTrue(runCatching { store.recordReceipt(wrong.toString()) }.isFailure)
-                store.finishAttempt(id, "Rejected")
+                val peer = Peer("https://localhost:443", destination, "0".repeat(64), "test")
+                val result = runBlocking {
+                    TransferWorker.runSync(store, peer, true, { peer }, { wrong.toString() },
+                        delivered = { fail("Invalid receipt must not notify") }) { Refresh.SKIPPED }
+                }
+                assertEquals(Delivery.ATTENTION, result.delivery)
                 assertFalse(store.claimTransfer(id, destination, false))
                 assertEquals(listOf(id), store.pendingTransfers())
                 assertTrue(store.readCapture(id).contains("Keep this note"))

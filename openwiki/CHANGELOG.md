@@ -216,3 +216,9 @@ All eight NavigationTest and ShareTest cases passed over USB on a physical Andro
 ## 2026-12-30 — Physical offline Library check
 
 The isolated Android 17 app refreshed a synthetic DNS note over USB reverse. After the receiver stopped, a fresh instrumentation run found “old address”, opened the matching passage, retained its preview and query across Capture → Back and activity recreation, and showed no results for an unmatched query. Replay and backup restore produced one Inbox capture with matching photo and audio hashes. The search hit was a passage, not the note title. TalkBack is deferred and widget placement was skipped. Delivery-alert routing is not implemented; the worker updates Inbox status without posting a notification.
+
+## 2026-12-30 — Optional delivery notifications
+
+Android can now post a quiet notification after a matching Mac receipt is recorded. Each alert opens its own Inbox capture without showing the original text in system UI. The setting defaults to off. Delivery tests distinguish retries and invalid receipts from accepted delivery; routing tests cover multiple alerts, missing originals and recreation.
+
+On the Android 17 emulator, 14 focused checks passed. A separate ADB reverse receiver run posted one silent alert after receipt replay. Tapping it after fixture cleanup opened “Capture unavailable” and dismissed the alert. The posting test opened a retained capture through its notification action. Both routing tests passed on the Android 17 phone; the phone’s permission prompt and notification shade remain unverified.

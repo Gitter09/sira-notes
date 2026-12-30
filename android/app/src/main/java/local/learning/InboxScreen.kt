@@ -59,7 +59,7 @@ import uniffi.learning_bridge.Store
 import uniffi.learning_bridge.TransferStatus
 
 @Composable
-fun InboxScreen(vm: CaptureViewModel) {
+internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
     val playback = remember { InboxPlayback() }
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
@@ -101,16 +101,27 @@ fun InboxScreen(vm: CaptureViewModel) {
         }
     }
 
+    val items = remember(vm.items, captureId) {
+        if (captureId == null) vm.items.asReversed()
+        else listOfNotNull(vm.items.firstOrNull { it.id == captureId })
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (vm.items.isEmpty()) {
-            item { Text("Nothing saved on this phone yet.", style = MaterialTheme.typography.bodyLarge) }
+        if (items.isEmpty()) {
+            item {
+                val message = when {
+                    vm.busy -> "Opening Inbox…"
+                    captureId != null -> "Capture unavailable"
+                    else -> "Nothing saved on this phone yet."
+                }
+                Text(message, style = MaterialTheme.typography.bodyLarge)
+            }
         }
-        items(vm.items.asReversed(), key = { it.id }) { item ->
+        items(items, key = { it.id }) { item ->
             val syncStatus = statuses[item.id] ?: "Checking…"
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
