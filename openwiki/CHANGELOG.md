@@ -212,3 +212,7 @@ On an isolated Android 17 emulator, all six NavigationTest and ShareTest cases p
 The launcher and home-screen widget open the same draft for text or voice without starting the microphone. Navigation tests cover text focus, voice entry over Inbox and draft restoration. Launcher presentation depends on the installed home app.
 
 All eight NavigationTest and ShareTest cases passed over USB on a physical Android 17 phone with the isolated verification package. The voice test launched the system-published shortcut from Inbox. This did not test placing or tapping the widget in the phone's launcher.
+
+## 2026-12-30 — Physical offline Library check
+
+The isolated Android 17 app refreshed a synthetic DNS note over USB reverse. After the receiver stopped, a fresh instrumentation run found “old address”, opened the matching passage, retained its preview and query across Capture → Back and activity recreation, and showed no results for an unmatched query. Replay and backup restore produced one Inbox capture with matching photo and audio hashes. The search hit was a passage, not the note title. TalkBack is deferred and widget placement was skipped. Delivery-alert routing is not implemented; the worker updates Inbox status without posting a notification.

@@ -125,6 +125,7 @@ class TransferTest {
         enrollment.delete()
         val root = File(context.filesDir, "library")
         check(!root.exists() && PairDevice.load(context) == null)
+        var keepForOfflineCheck = false
         try {
             val id = DraftStore(context).use { drafts ->
                 val parts = listOf("photo" to "photo.png", "audio" to "audio.wav").map { (role, name) ->
@@ -172,10 +173,13 @@ class TransferTest {
                 assertTrue(it.pendingTransfers().isEmpty())
                 assertEquals(1, org.json.JSONArray(it.listInbox()).length())
             }
+            keepForOfflineCheck = InstrumentationRegistry.getArguments().getString("offlineCheck") == "true"
         } finally {
-            PairDevice.forget(context)
-            assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
-            root.deleteRecursively()
+            if (!keepForOfflineCheck) {
+                PairDevice.forget(context)
+                assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
+                root.deleteRecursively()
+            }
         }
     }
 

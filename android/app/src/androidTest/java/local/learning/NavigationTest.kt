@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ShortcutManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -15,6 +16,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +27,38 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun offlineLibraryAfterTransfer() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("offlineCheck") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName == "local.learning.verification")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                val title = compose.onNodeWithText("DNS cache lifetime")
+                compose.waitUntil(10_000L) { title.isDisplayed() }
+                val search = compose.onNodeWithText("Search offline library")
+                search.performTextInput("old address")
+                val passage = hasText("The old address remains cached until the TTL expires.")
+                val hit = compose.onNode(passage and hasClickAction())
+                compose.waitUntil(10_000L) { hit.isDisplayed() }
+                hit.performClick()
+                val preview = compose.onNode(passage and !hasClickAction())
+                compose.waitUntil(10_000L) { preview.isDisplayed() }
+                compose.onNodeWithText("Capture").performClick()
+                compose.onNodeWithText("Back").performClick()
+                scenario.recreate()
+                compose.waitUntil(10_000L) { preview.isDisplayed() }
+                compose.onNodeWithText("old address").assertIsDisplayed()
+                search.performTextInput(" unmatched")
+                val empty = compose.onNodeWithText("No matches in the offline library.")
+                compose.waitUntil(10_000L) { empty.isDisplayed() }
+            }
+        } finally {
+            PairDevice.forget(context)
+            assertFalse(File(context.noBackupFilesDir, "library-mirror").exists())
+            check(File(context.filesDir, "library").deleteRecursively())
+        }
+    }
 
     @Test fun libraryOpensCaptureInboxAndDeviceSettings() = withFreshLibrary {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

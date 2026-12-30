@@ -79,3 +79,5 @@ Updated [`adapters/package.json`](../adapters/package.json) source line bounds a
 Documented the [Android Library launch and share return path](reference/clients.md) and moved [pairing instructions](operations/devices.md) under Settings.
 
 Added [launcher and widget entry instructions](reference/clients.md) for the existing phone draft.
+
+Recorded the [receiver-off Library check](operations/verification.md#choose-the-boundary), deferred TalkBack and distinguished Inbox status from notification routing.
