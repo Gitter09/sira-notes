@@ -230,3 +230,7 @@ On a physical Android 17 phone, the owner allowed the isolated app’s notificat
 ## 2026-12-30 — Multiple photos in one Android draft
 
 Capture now journals each selected image before reading the next so an inaccessible file does not discard other selections. On the API 37 emulator, 26 draft, import, share and navigation checks passed. In airplane mode, two copies of a synthetic PNG and a shared URL survived microphone denial, force-stop and removal of both sources. Saving with added text retained the original SHA-256. This was not a hardware recording or Mac delivery test.
+
+## 2026-12-30 — Manual photo review on Android
+
+Recognition now targets the chosen photo, not always the first. Each saved review keeps a phone-only comparison with the original and machine text. The linked capture still carries the correction as its comment, not a machine quote that could override the correction in Mac review. Offline API 37 instrumentation exercised recognition, editing, activity recreation and reopening. Kernel Inbox tests checked the desktop projection separately, not a live transfer. A process kill between writing the private comparison and saving the addition can leave an unreferenced comparison file.

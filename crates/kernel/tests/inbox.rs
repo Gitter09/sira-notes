@@ -26,6 +26,22 @@ fn inbox_returns_only_verified_local_media_paths() {
 }
 
 #[test]
+fn linked_phone_review_opens_with_the_correction_not_an_extracted_quote() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = Library::init(dir.path()).unwrap();
+    let mut review =
+        CaptureManifest::parse(include_str!("../../../fixtures/capture-v1.json")).unwrap();
+    review.metadata = json!({
+        "derived_from": Uuid::now_v7().to_string(),
+        "comment": "Accepted synthetic OCR."
+    });
+    lib.save_capture(&review, &[], "review").unwrap();
+    let page = lib.inbox_page(false, 0).unwrap();
+    assert_eq!(page[0].text, "Accepted synthetic OCR.");
+    assert!(page[0].extracted.is_empty());
+}
+
+#[test]
 fn inbox_paginates_and_restores_without_changing_original() {
     let dir = tempfile::tempdir().unwrap();
     let mut lib = Library::init(dir.path()).unwrap();

@@ -30,6 +30,15 @@ data class Item(
     val parts: List<Part>,
     val reading: Reading,
     val url: String,
+    val derivedFrom: String?,
+)
+
+data class OcrReview(
+    val source: String,
+    val photo: Part,
+    val machine: String,
+    val reviewed: String = machine,
+    val saved: Boolean = false,
 )
 
 class DraftStore(context: Context, root: File = File(context.filesDir, "library")) : Closeable {
@@ -104,11 +113,7 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
     fun inbox(): List<Item> {
         val captures = JSONArray(store.listInbox())
         return List(captures.length()) { index ->
-            captures.getJSONObject(index).item { asset ->
-                val digest = asset.getString("digest")
-                check(digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' })
-                File(directory, "assets/$digest").path
-            }
+            captures.getJSONObject(index).item(::assetPath)
         }
     }
 
@@ -127,11 +132,41 @@ class DraftStore(context: Context, root: File = File(context.filesDir, "library"
     }
 
     @Synchronized
-    fun saveOcr(sourceId: String, text: String) {
-        require(text.isNotBlank()) { "Enter text before saving the OCR addition." }
-        store.readCapture(sourceId)
-        val addition = emptyDraft().copy(comment = text)
-        commit(addition, addition.metadata().put("derived_from", sourceId))
+    fun saveOcr(review: OcrReview) {
+        require(!review.saved && review.reviewed.isNotBlank())
+        val source = originalPhoto(review.source, review.photo.digest)
+        val addition = emptyDraft().copy(comment = review.reviewed)
+        // Keep unreviewed text off the wire. Only a committed addition can open its comparison.
+        val snapshot = extraction(addition.id)
+        snapshot.replace(JSONObject().put("digest", source.digest).put("machine", review.machine).toString())
+        try {
+            commit(addition, addition.metadata().put("derived_from", review.source))
+        } catch (failure: Exception) {
+            if (!committed(addition.id)) snapshot.delete()
+            throw failure
+        }
+    }
+
+    private fun extraction(id: String) = AtomicFile(File(directory, "ocr/$id.json"))
+
+    private fun assetPath(asset: JSONObject): String {
+        val digest = asset.getString("digest")
+        check(digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' })
+        return File(directory, "assets/$digest").path
+    }
+
+    private fun originalPhoto(id: String, digest: String?): Part {
+        val original = JSONObject(store.readCapture(id)).item(::assetPath)
+        return original.parts.first { it.role == "photo" && (digest == null || it.digest == digest) }
+    }
+
+    @Synchronized
+    fun comparison(item: Item): OcrReview {
+        val source = requireNotNull(item.derivedFrom)
+        // Older releases recognized only the first photo and retained no machine text.
+        val raw = extraction(item.id).readOrNull()?.let { JSONObject(it) }
+        return OcrReview(source, originalPhoto(source, raw?.getString("digest")),
+            raw?.getString("machine").orEmpty(), item.comment, saved = true)
     }
 
     @Synchronized
@@ -282,5 +317,6 @@ private fun JSONObject.item(path: (JSONObject) -> String): Item {
         },
         metadata.reading(),
         metadata.optString("url"),
+        metadata.optString("derived_from").ifBlank { null },
     )
 }

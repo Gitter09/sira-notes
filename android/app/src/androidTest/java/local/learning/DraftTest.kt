@@ -187,7 +187,7 @@ class DraftTest {
                 )
                 val next = store.save(source).copy(comment = "Unrelated draft.")
                 store.persist(next)
-                store.saveOcr(source.id, "Accepted synthetic OCR.")
+                store.saveOcr(OcrReview(source.id, source.parts.single(), "Mach1ne", "Accepted synthetic OCR."))
                 assertEquals(next, store.load())
                 source to bytes
             }
@@ -198,6 +198,11 @@ class DraftTest {
                 assertArrayEquals(bytes, File(original.parts.single().path).readBytes())
                 items.single { it.id != source.id }.also {
                     assertEquals("Accepted synthetic OCR.", it.comment)
+                    assertEquals(source.id, it.derivedFrom)
+                    val comparison = store.comparison(it)
+                    assertEquals("Mach1ne", comparison.machine)
+                    assertEquals(original.parts.single(), comparison.photo)
+                    assertEquals(it.comment, comparison.reviewed)
                     assertTrue(it.parts.isEmpty())
                 }
             }
@@ -205,6 +210,8 @@ class DraftTest {
             try {
                 val metadata = JSONObject(native.readCapture(addition.id)).getJSONObject("metadata")
                 assertEquals(source.id, metadata.getString("derived_from"))
+                assertEquals("Accepted synthetic OCR.", metadata.getString("comment"))
+                assertEquals(2, metadata.length())
             } finally {
                 native.destroy()
             }

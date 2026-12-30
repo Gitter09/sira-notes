@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -105,6 +107,11 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
         if (captureId == null) vm.items.asReversed()
         else listOfNotNull(vm.items.firstOrNull { it.id == captureId })
     }
+    val review = vm.review
+    val canRecognize = !vm.busy && review == null && vm.recognizing == null
+    if (review == null) vm.notice?.let { message ->
+        TextButton(onClick = vm::clearNotice) { Text(message) }
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -146,7 +153,18 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                 }
                 for ((index, part) in item.parts.withIndex()) {
                     when (part.role) {
-                        "photo" -> InboxPhoto(part.path)
+                        "photo" -> {
+                            InboxPhoto(part.path)
+                            val running = vm.recognizing === part
+                            TextButton(
+                                onClick = {
+                                    playback.stop()
+                                    if (running) vm.cancelOcr() else vm.recognize(item, part)
+                                },
+                                enabled = running || canRecognize,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(if (running) "Cancel recognition" else "Recognize photo text") }
+                        }
                         "audio" -> {
                             val active = playback.part == (item.id to index)
                             TextButton(
@@ -159,50 +177,58 @@ internal fun InboxScreen(vm: CaptureViewModel, captureId: String? = null) {
                         }
                     }
                 }
-                if (item.parts.any { it.role == "photo" }) {
+                if (item.derivedFrom != null) {
                     TextButton(
-                        onClick = {
-                            playback.stop()
-                            vm.recognize(item)
-                        },
-                        enabled = !vm.busy && vm.ocrSource == null,
+                        onClick = { playback.stop(); vm.compare(item) },
+                        enabled = canRecognize,
                         modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text("Recognize photo text") }
+                    ) { Text("Compare with original") }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
 
-    val ocrText = vm.ocrText
-    if (vm.ocrSource != null && ocrText != null) {
+    if (review != null) {
         AlertDialog(
             onDismissRequest = { if (!vm.busy) vm.cancelOcr() },
             properties = DialogProperties(dismissOnClickOutside = false),
-            title = { Text("Review recognized text") },
+            title = { Text(if (review.saved) "Saved review" else "Review photo text") },
             text = {
-                OutlinedTextField(
-                    value = ocrText,
-                    onValueChange = vm::editOcr,
-                    enabled = !vm.busy,
-                    label = { Text("Recognized text") },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 8,
-                )
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    InboxPhoto(review.photo.path)
+                    if (review.machine.isNotEmpty()) {
+                        Text("Machine extraction", style = MaterialTheme.typography.labelLarge)
+                        SelectionContainer { Text(review.machine) }
+                    }
+                    OutlinedTextField(
+                        value = review.reviewed,
+                        onValueChange = vm::editOcr,
+                        enabled = !vm.busy,
+                        readOnly = review.saved,
+                        label = { Text("Reviewed text") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 8,
+                    )
+                    vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             },
             confirmButton = {
-                TextButton(
+                if (!review.saved) TextButton(
                     onClick = vm::saveOcr,
-                    enabled = !vm.busy && ocrText.isNotBlank(),
+                    enabled = !vm.busy && review.reviewed.isNotBlank(),
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Save text") }
+                ) { Text("Save reviewed text") }
             },
             dismissButton = {
                 TextButton(
                     onClick = vm::cancelOcr,
                     enabled = !vm.busy,
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Cancel") }
+                ) { Text(if (review.saved) "Close" else "Cancel") }
             },
         )
     }
