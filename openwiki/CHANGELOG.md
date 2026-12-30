@@ -186,3 +186,7 @@ Enable rusqlite 0.44’s `fallible_uint` feature to retain checked integer conve
 ## 2026-12-30 — Coordinated Android toolchain upgrade
 
 Migrated Gradle, AGP, Kotlin Compose and the Compose BOM together. AGP now owns Kotlin compilation; the build still consumes generated bindings and native libraries. Compose rejected SDK 37.0 during dependency checks, so use 37.1 without changing the supported Android versions or the isolated instrumentation package. See the [Android checks](operations/verification.md#android-build-and-instrumentation).
+
+## 2026-12-30 — Node declaration compatibility
+
+Dependabot proposed Node 26 declarations for a Node 22-only adapter. [Limit declaration updates](operations/verification.md#pull-request-checks-and-preview-drafts) to the supported runtime major while allowing 22.x fixes.
