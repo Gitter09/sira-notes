@@ -272,3 +272,7 @@ Collections group objects without moving them. The [client contract](reference/c
 ## 2026-12-30 — Bound delivery and protect restored quotes
 
 Delivery now pages pending IDs. Restoring a backup clears routing, but a quote may still only go to its original library. Both manual and background claims enforce that boundary. [Physical retry across networks, replacement pairing, post-transfer instrumentation and recovery tests passed](project/status-and-evidence.md#android-release-review). The earlier timeout did not recur. Fault injection is not physical power-loss evidence.
+
+## 2026-12-30 — Make phone pairing readable and check upgrades
+
+Android preserves pending entry actions and improves navigation, search and keyboard layout. Rotating QR codes let the phone read a dense enrollment without dropping its certificate. [Native review and populated upgrade checks](project/status-and-evidence.md#android-release-review) passed across phone and emulator. Local APK packaging now checks signing identity, alignment and version for [future Obtainium updates](operations/devices.md#updates-with-obtainium); no release was published.

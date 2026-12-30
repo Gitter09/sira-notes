@@ -33,13 +33,13 @@ One receipt proves delivery, never processing. No grant means no new library or 
 
 **Gate evidence:** Direct Wi-Fi replay delivered one restored Mac item with matching media. Physical Android and Mac pairing, authorized refresh, withdrawal and cached reads passed. The cached capture was read through the Android query API, not a Library screen. The initial refresh failure did not recur; its cause remains unknown.
 
-## 1. Native shell and restoration — next
+## 1. Native shell and restoration — complete
 
 Files: `K/MainActivity.kt`, `K/CaptureScreen.kt`, `K/SiraApp.kt` (**new**), `T/ShareTest.kt`, `T/NavigationTest.kt` (**new**). Do not expose empty destinations before their slices work.
 
-- [ ] Move shell navigation out of the composer. Cold launch → Library; warm return → exact screen and position; share, widget, text and voice shortcuts → one composer; delivery alert → corresponding capture. Consume incoming intents once. Back returns to the originating passage without losing drafts.
-- [ ] Use neutral stone chrome, paper content, regular serif prose with Android fallback, system controls, forest selection and fine separators. No desktop panes on phones. Keep search reachable while scrolling and inside the reader. Settings owns Devices and storage. Use edge-to-edge insets, predictive back and 48 dp targets.
-- [ ] Check compact phone, large font, dark mode, TalkBack, keyboard/IME, rotation and expanded or folded widths. Show list and detail together only when both remain legible. Test process recreation separately from rotation.
+- [x] Move shell navigation out of the composer. Cold launch → Library; warm return → exact screen and position; share, widget, text and voice shortcuts → one composer; delivery alert → corresponding capture. Consume incoming intents once. Back returns to the originating passage without losing drafts.
+- [x] Use neutral stone chrome, paper content, regular serif prose with Android fallback, system controls, forest selection and fine separators. No desktop panes on phones. Keep search reachable while scrolling and inside the reader. Settings owns Devices and storage. Use edge-to-edge insets, predictive back and 48 dp targets.
+- [x] Check compact phone, large font, dark mode, TalkBack, keyboard/IME, rotation and expanded or folded widths. Show list and detail together only when both remain legible. Test process recreation separately from rotation.
 
 **Gate:** No duplicate shares, inaccessible controls or lost drafts across entry points. Compare rendered Android screens with the approved study, not pixel-for-pixel browser typography.
 
@@ -89,14 +89,14 @@ Files: `crates/kernel/tests/recall.rs`, `crates/kernel/src/mirror.rs`, `crates/a
 
 [Verification and limits](../../../openwiki/project/status-and-evidence.md#collections-and-connected-reading) · [Screen alternatives](../../../prototype/android-phase5/index.html) · [Shared chrome](../../../prototype/android-phase5/index.html#chrome). The selected compact frame uses 16 dp margins, 4 dp corners and inline navigation. Continue reading leads the Library list. Capture a thought stays visible while reading; text size and spacing live in Reader options.
 
-## 6. Release review and rollback
+## 6. Release review and rollback — development checks complete
 
 [Physical and host evidence, including limits](../../../openwiki/project/status-and-evidence.md#android-release-review). Native Mac checks ran separately from the physical receiver harness. Phase 0 supplied host sync baselines only; the first phone UI measurements establish a baseline rather than a comparison.
 
 - [x] Exercise physical Android delivery, denied LAN permission, background retry, network switch, wrong pin and replacement pairing. Run native Mac restoration separately. Exercise receiver restart, interrupted media and low storage with host fault tests.
 - [x] Compare host sync against Phase 0, establish the first phone search, cold open and scroll measurements, and bound Android backlog reads. No comparable Phase 0 phone timings exist.
 - [x] Test prior schema fixtures, interrupted migration, reopen, replay and backup/restore, including quoted thoughts.
-- [ ] Before release, repeat the complete phone journey through native Mac consent and review, and upgrade a populated prior APK with drafts, pairing and reading preferences. Verify interrupted pairing migration as well as database recovery.
+- [x] Repeat the phone journey through native Mac consent and review, and upgrade a populated prior APK with drafts, pairing and reading preferences. Verify interrupted pairing migration as well as database recovery. See the evidence above for the split between native text review, media transfer and simulated interruption. [Obtainium distribution](../../../openwiki/operations/devices.md#updates-with-obtainium) still requires an approved public release.
 
 Roll back UI independently only against compatible stores. Otherwise stop writes, preserve originals/outbox, use a compatible build or verified staged restore; never downgrade a live database in place. Disable read grants to stop new reads, not to claim remote erasure.
 
