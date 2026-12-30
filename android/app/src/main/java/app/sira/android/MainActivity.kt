@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
             acceptEntry(intent)
         } else {
             entryVersion = savedInstanceState.getInt(ENTRY_VERSION)
+            shortcut = savedInstanceState.getString(ENTRY_SHORTCUT)
             deliveryId = savedInstanceState.getString(ACTION_DELIVERY)
         }
         setContent {
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(ENTRY_VERSION, entryVersion)
+        outState.putString(ENTRY_SHORTCUT, shortcut)
         outState.putString(ACTION_DELIVERY, deliveryId)
     }
 
@@ -93,6 +95,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val ENTRY_VERSION = "entryVersion"
+private const val ENTRY_SHORTCUT = "entryShortcut"
 
 private val CompactCorner = RoundedCornerShape(4.dp)
 private val CompactShapes = Shapes(

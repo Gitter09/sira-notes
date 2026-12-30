@@ -95,7 +95,7 @@ internal fun ReaderScreen(peer: Peer, id: String, revision: String?, offset: Int
         BackHandler(onBack = ::back)
         if (searching) {
             Column {
-                TextButton(onClick = ::back) { Text("Return to reading") }
+                TextButton(onClick = ::back, modifier = Modifier.heightIn(min = 48.dp)) { Text("Return to reading") }
                 LibraryBrowser(peer, ::open)
             }
         } else {
@@ -146,7 +146,7 @@ private fun ReaderDocument(
             }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Back") }
                     Box {
                         TextButton(onClick = { appearance = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reader options") }

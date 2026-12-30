@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,7 @@ internal fun SiraApp(
     deliveryId: String?, closeDelivery: () -> Unit,
 ) {
     var origin by rememberSaveable { mutableStateOf(Screen.Library) }
+    var settingsReturn by rememberSaveable { mutableStateOf(Screen.Library) }
     // New entries overlay the current screen, even for identical payloads.
     var dismissed by rememberSaveable { mutableStateOf<Int?>(0) }
     var inboxCapture by rememberSaveable { mutableStateOf<String?>(null) }
@@ -59,14 +62,21 @@ internal fun SiraApp(
         if (screen == Screen.Capture) {
             if (vm.recording) vm.stopRecording()
             dismissed = entryVersion
-        } else origin = Screen.Library
+        } else origin = if (screen == Screen.Settings) settingsReturn else Screen.Library
     }
-    fun capture() { dismissed = null }
+    fun capture() { if (screen != Screen.Capture) dismissed = null }
+    fun settings() {
+        if (screen == Screen.Capture) back()
+        if (origin != Screen.Settings) {
+            settingsReturn = origin
+            origin = Screen.Settings
+        }
+    }
     BackHandler(screen != Screen.Library) { back() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
             states.SaveableStateProvider(screen.name) {
-                Column(Modifier.fillMaxSize().imePadding()) {
+                Column(Modifier.fillMaxSize()) {
                     val reader = screen == Screen.Library && reading
                     if (!reader) CompactToolbar(
                         title = when (screen) {
@@ -79,12 +89,12 @@ internal fun SiraApp(
                         brand = screen == Screen.Library,
                         onBack = if (screen == Screen.Library) null else ::back,
                         onSettings = if (screen == Screen.Library || screen == Screen.Inbox || screen == Screen.Capture) {
-                            { if (screen == Screen.Capture) back(); origin = Screen.Settings }
+                            ::settings
                         } else null,
                     )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (screen) {
-                            Screen.Capture -> CaptureScreen(vm, entryVersion, shortcut)
+                            Screen.Capture -> CaptureScreen(vm, entryVersion, if (dismissed != null) shortcut else null)
                             Screen.Inbox -> InboxScreen(vm, onOpen = { inboxCapture = it })
                             Screen.Delivery -> (deliveryId ?: inboxCapture)?.let { id -> key(id) { InboxScreen(vm, id) } }
                             Screen.Settings -> SettingsScreen()
@@ -124,8 +134,9 @@ private fun CompactToolbar(
                     modifier = Modifier.size(width = 106.dp, height = 32.dp),
                 )
             }
-            Text(title, Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (brand) Spacer(Modifier.weight(1f))
+            else Text(title, Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (onSettings != null) TextButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Settings")
             }
@@ -136,6 +147,7 @@ private fun CompactToolbar(
 
 @Composable
 private fun CompactRail(screen: Screen, navigate: (Screen) -> Unit) {
+    val showIcons = LocalDensity.current.fontScale < 1.5f
     HorizontalDivider()
     Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 16.dp)) {
@@ -147,7 +159,7 @@ private fun CompactRail(screen: Screen, navigate: (Screen) -> Unit) {
                     if (selected) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).background(color))
                     Row(Modifier.align(Alignment.Center).padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Canvas(Modifier.size(18.dp)) {
+                        if (showIcons) Canvas(Modifier.size(18.dp)) {
                             val u = size.width / 24f
                             fun line(x: Int, y: Int, endX: Int, endY: Int) =
                                 drawLine(color, Offset(x * u, y * u), Offset(endX * u, endY * u), 1.7f * u)
@@ -162,7 +174,8 @@ private fun CompactRail(screen: Screen, navigate: (Screen) -> Unit) {
                                 }, color, style = Stroke(1.7f * u))
                             }
                         }
-                        Text(target.name, color = color, style = MaterialTheme.typography.labelMedium)
+                        Text(target.name, color = color, style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -188,13 +201,13 @@ private fun SettingsScreen() {
         Button(onClick = { devices = true }, shape = MaterialTheme.shapes.small,
             modifier = Modifier.heightIn(min = 48.dp)) { Text("Devices") }
         HorizontalDivider()
-        Text("On this phone", style = MaterialTheme.typography.titleMedium)
+        Text("On this phone", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         Text("Storage", style = MaterialTheme.typography.titleSmall)
         available?.let { Text("$it available on this phone") }
         Text("Inbox originals stay on this phone. Forgetting a Mac removes its offline library, not your captures.")
         DeliverySettings()
         HorizontalDivider()
-        Text("About", style = MaterialTheme.typography.titleMedium)
+        Text("About", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         Image(painterResource(R.drawable.sira_wordmark), "Sira", Modifier.width(106.dp))
     }
 }

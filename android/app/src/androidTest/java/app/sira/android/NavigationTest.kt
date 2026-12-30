@@ -11,6 +11,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -38,7 +40,8 @@ class NavigationTest {
         check(context.packageName == "app.sira.android.verification")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                val title = compose.onNodeWithText("DNS cache lifetime")
+                // After an upgrade the note appears in both Continue reading and Browse.
+                val title = compose.onAllNodesWithText("DNS cache lifetime").onFirst()
                 compose.waitUntil(10_000L) { title.isDisplayed() }
                 compose.onNodeWithText("Collections").performClick()
                 val collection = compose.onNodeWithText("Networking")
@@ -156,6 +159,18 @@ class NavigationTest {
             compose.onNodeWithText("Settings").assertIsDisplayed()
             compose.onNodeWithText("Back").assertIsDisplayed().performClick()
             compose.onNodeWithText("Library").assertIsDisplayed()
+        }
+    }
+
+    @Test fun settingsBackReturnsToInboxAfterRecreation() = withFreshLibrary {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Inbox").performClick()
+            compose.onNodeWithText("Settings").performClick()
+            scenario.recreate()
+            compose.onNodeWithText("Devices").assertIsDisplayed()
+
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithText("Phone history").assertIsDisplayed()
         }
     }
 
