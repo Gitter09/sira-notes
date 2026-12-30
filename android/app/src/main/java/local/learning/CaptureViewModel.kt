@@ -89,13 +89,20 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         persisted = latest
     }
 
-    fun importPhoto(uri: Uri) {
-        if (uri.scheme != "content") {
-            error("Choose a photo through the system picker.")
-            return
-        }
-        enqueue("Couldn't import this photo. Choose an accessible, supported image.") {
-            importAttachment(uri, "photo")
+    fun importPhotos(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        enqueue("Couldn't keep the photo in your draft.") {
+            for (uri in uris) {
+                val photo = try {
+                    readAttachment(uri, "photo")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error("Couldn't import a photo. Choose the photo again or try another image.")
+                    continue
+                }
+                attach(photo)
+            }
         }
     }
 
@@ -155,10 +162,6 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         return withContext(Dispatchers.IO) {
             importFile(getApplication<Application>(), uri, library.staging, role)
         }
-    }
-
-    private suspend fun importAttachment(uri: Uri, role: String) {
-        attach(readAttachment(uri, role))
     }
 
     private suspend fun attach(part: Part) {
